@@ -6,7 +6,7 @@ import { STACKS, install, scaffold } from './install.mjs'
 import { VERSION } from './version.mjs'
 import { baseRefs, findRoot, git, snapshot, treeAt, tryGit } from './git.mjs'
 import { check } from './check.mjs'
-import { holdsUp, loadConfig, loadProof } from './config.mjs'
+import { holdsUp, loadConfig, loadProof, zoneOf } from './config.mjs'
 import { readLedger, runTask, taskStates } from './run.mjs'
 import { amount, markdown, paint, seconds, terminal, waitNote } from './report.mjs'
 import { proveFiles } from './prove.mjs'
@@ -246,17 +246,19 @@ function saveProof(root, files) {
 function printFiles(files, config, most = 20) {
   const share = ({ caught, planted }) => caught / planted
   const rows = Object.entries(files).sort(([, a], [, b]) => share(b) - share(a))
-  const open = rows.filter(([, entry]) => holdsUp(entry, config))
-  const guarded = rows.filter(([, entry]) => !holdsUp(entry, config))
+  // Good tests do not open a file that the settings close.
+  const state = ([file, entry]) => (zoneOf(file, config) === 'closed' ? 'closed' : holdsUp(entry, config) ? 'open' : 'guarded')
+  const open = rows.filter((row) => state(row) === 'open')
+  const guarded = rows.filter((row) => state(row) !== 'open')
   // On a long list the weakest files matter most.
   const shown = [...open.slice(0, Math.max(5, most - guarded.length)), ...guarded.slice(-most)]
   const width = Math.max(4, ...shown.map(([name]) => name.length))
   say('')
-  for (const [name, entry] of shown) {
-    const good = holdsUp(entry, config)
-    say(`  ${paint(good ? 'green' : 'yellow', good ? 'open   ' : 'guarded')}  ${name.padEnd(width)}  ${entry.caught} of ${entry.planted} caught`)
+  for (const row of shown) {
+    const [name, entry] = row
+    say(`  ${paint({ open: 'green', guarded: 'yellow', closed: 'red' }[state(row)], state(row).padEnd(7))}  ${name.padEnd(width)}  ${entry.caught} of ${entry.planted} caught`)
   }
-  if (shown.length < rows.length) say('', `  ${rows.length} files: ${open.length} open, ${guarded.length} guarded. The weakest are shown.`)
+  if (shown.length < rows.length) say('', `  ${rows.length} files: ${open.length} open, ${guarded.length} not. The weakest are shown.`)
 }
 
 function printQueue(root, config) {

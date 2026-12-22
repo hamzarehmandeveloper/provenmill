@@ -113,6 +113,15 @@ test('status shows the best protected files first, and drops scores of files tha
   assert.match(out, /1 files? changed since/)
 })
 
+test('a closed file is never shown as open, however good its tests are', (t) => {
+  const root = project(t, { files: { 'src/billing/a.mjs': 'a' } })
+  const entry = { version: sh(root, 'git', 'rev-parse', 'HEAD:src/billing/a.mjs'), planted: 18, caught: 18, sites: 40, escaped: [] }
+  writeFileSync(join(root, '.factory/proof.json'), JSON.stringify({ files: { 'src/billing/a.mjs': entry } }))
+  const { out } = mill(root, ['status'])
+  assert.match(out, /closed +src\/billing\/a\.mjs  18 of 18 caught/)
+  assert.doesNotMatch(out, /open/)
+})
+
 test('a file that is still weak after its first task gets another one', (t) => {
   const root = project(t)
   mill(root, ['prove'])
