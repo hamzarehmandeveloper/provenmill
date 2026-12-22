@@ -47,6 +47,7 @@ test('an area opens only with enough bugs and a high enough catch rate', () => {
   const c = parseConfig(minimal)
   assert.equal(zoneOf('src/a.js', c, proof(18, 15)), 'open')
   assert.equal(zoneOf('src/a.js', c, proof(18, 14)), 'guarded')
+  assert.equal(zoneOf('src/a.js', c, proof(20, 16)), 'open') // exactly 80%
   assert.equal(zoneOf('src/a.js', c, proof(4, 4)), 'guarded')
   assert.equal(zoneOf('src/a.js', c, null), 'guarded')
 })
@@ -55,7 +56,8 @@ test('a few lucky catches do not open an area that has room for more bugs', () =
   const c = parseConfig(minimal)
   assert.equal(zoneOf('src/a.js', c, proof(6, 6)), 'guarded')
   assert.equal(zoneOf('src/a.js', c, proof(17, 17)), 'guarded')
-  assert.equal(zoneOf('src/a.js', c, proof(6, 6, 6)), 'open')
+  assert.equal(zoneOf('src/a.js', c, proof(5, 5, 5)), 'open')
+  assert.equal(zoneOf('src/a.js', c, proof(4, 4, 4)), 'guarded')
   assert.equal(zoneOf('src/a.js', c, { areas: { src: { planted: 6, caught: 6 } } }), 'guarded')
 })
 

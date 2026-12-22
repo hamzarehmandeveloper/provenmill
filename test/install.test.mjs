@@ -129,6 +129,16 @@ test('prove, task and status work together', (t) => {
   assert.match(status, /add-a-coupon-field\s+todo/)
 })
 
+test('updating the section in AGENTS.md leaves every other character alone', (t) => {
+  const root = makeRepo(t, { ...PROJECT, 'AGENTS.md': '# Ours\n\nKeep this.\n' })
+  mill(root, 'init')
+  const fresh = read(root, 'AGENTS.md')
+  assert.ok(fresh.startsWith('# Ours\n\nKeep this.\n'))
+  write(root, { 'AGENTS.md': fresh.replace('## Factory checks', '## An older version') + '\nAnd this.\n' })
+  mill(root, 'init')
+  assert.equal(read(root, 'AGENTS.md'), fresh + '\nAnd this.\n')
+})
+
 test('only workspaces get a fresh install for every scratch copy', (t) => {
   const settings = (extra) => {
     const pkg = JSON.stringify({ ...JSON.parse(PACKAGE()), dependencies: { a: '1' }, ...extra })
@@ -159,6 +169,12 @@ for (const stack of ['node', 'python']) {
     for (const area of Object.values(proof.areas)) assert.deepEqual([area.planted >= 5, area.escaped], [true, []])
   })
 }
+
+test('new names the project after its folder, in a form npm accepts', (t) => {
+  const parent = tempDir(t)
+  assert.equal(mill(parent, 'new', join('apps', 'My Shop!')).code, 0)
+  assert.equal(JSON.parse(read(parent, 'apps/My Shop!/package.json')).name, 'my-shop')
+})
 
 test('new refuses a folder that has something in it', (t) => {
   const parent = tempDir(t)

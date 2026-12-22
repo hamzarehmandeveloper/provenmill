@@ -100,6 +100,18 @@ test('sampling returns to the same line only when a small file has no others lef
   assert.deepEqual(all.slice(0, 2).map((s) => s.line).sort(), [1, 2])
 })
 
+test('tells a setting, such as a timeout, from a number that takes part in logic', () => {
+  const settings = (code) => findSites('a.js', code).filter((s) => s.setting).map((s) => s.before)
+  assert.deepEqual(settings('go(url, { timeout: 30000 })\nconst W = 120, H = 240\ny += 600;\nwait(400)\nconst sizes = [768, 375]'), ['30000', '120', '240', '600', '400', '768', '375'])
+  assert.deepEqual(settings('if (gap < 300) go()\nif (status === 404) go()\nconst p = n * 1000\nconst q = n / 100\nreturn 500\nconst r = a ? 200 : b'), [])
+  assert.deepEqual(settings('const LIMIT = 20\npage(0, 99)'), [])
+  assert.deepEqual(settings('const LIMIT = 100'), ['100'])
+})
+
+test('code after an empty raw string is still seen', () => {
+  assert.ok(swaps('a.go', 'x := ``\nok := a == b').includes('==→!='))
+})
+
 test('code after a comment block is still seen', () => {
   assert.ok(swaps('a.js', '/* note */ const ok = a === b\n').includes('===→!=='))
   assert.ok(swaps('a.py', '\"\"\"note\"\"\"\nok = a == b\n').includes('==→!='))

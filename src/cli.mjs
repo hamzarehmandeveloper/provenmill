@@ -8,7 +8,7 @@ import { baseRefs, findRoot, git, tryGit } from './git.mjs'
 import { check } from './check.mjs'
 import { isOpen, looksGood, loadConfig, loadProof } from './config.mjs'
 import { readLedger, runTask, taskStates } from './run.mjs'
-import { markdown, paint, seconds, terminal } from './report.mjs'
+import { markdown, paint, seconds, terminal, waitNote } from './report.mjs'
 import { proveAreas } from './prove.mjs'
 import { run, tail } from './exec.mjs'
 import { slug, taskFromIssue, tasksFromProof } from './tasks.mjs'
@@ -97,9 +97,14 @@ const commands = {
     const config = loadConfig(root)
     let done = 0
     step('testing a clean copy first')
+    const jobs = count(options.jobs, 'jobs') ?? 1
     const { areas, partial } = await proveAreas({
-      root, config, paths: paths.map((p) => p.replace(/\/$/, '')), jobs: count(options.jobs, 'jobs'), perArea: count(options['per-area'], 'per-area') ?? config.prove.perArea,
+      root, config, paths: paths.map((p) => p.replace(/\/$/, '')), jobs, perArea: count(options['per-area'], 'per-area') ?? config.prove.perArea,
       minutes: count(options.minutes, 'minutes') ?? config.prove.minutes,
+      onReady: (facts) => {
+        const note = waitNote({ ...facts, jobs })
+        if (note) { stepDone(); say('', `  ${note}`) }
+      },
       onResult: ({ site, caught }) => step(`${++done} planted, last ${caught ? 'caught' : 'escaped'}: ${site.file}:${site.line}`),
     })
     stepDone()

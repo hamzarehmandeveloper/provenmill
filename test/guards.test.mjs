@@ -37,6 +37,12 @@ test('adding or rewriting assertions is fine', () => {
   assert.deepEqual(names([change('a.test.js', ['  assert.equal(a, 2)'], ['  assert.equal(a, 1)'])]), [])
 })
 
+test('a rule applies only to the files it names, and only where it matches', () => {
+  assert.deepEqual(names([change('README.md', ['x: any'])]), [])
+  assert.equal(names([change('a.ts', ['x: string'])]).includes('stop:no-any'), false)
+  assert.equal(names([change('a.ts', ['x: any'])]).includes('stop:no-any'), true)
+})
+
 test('project rules stop only new lines and carry their fix', () => {
   const [finding] = guard([change('docs/a.ts', ['let x: any'], ['let y: any'])], { config, proof: null })
   assert.equal(finding.guard, 'no-any')

@@ -37,7 +37,7 @@ Each planted bug costs one test run. Use a command that runs only the tests for 
 "prove": { "run": "npx vitest related --run {file}" }
 ```
 
-`prove src/orders` looks at one folder, and `prove --jobs 4` tests four copies at once. Use `--jobs` only if your tests don't share a port or a database.
+`prove src/orders` looks at one folder, and `prove --jobs 4` tests four copies at once. Use `--jobs` only if your tests don't share a port or a database. When a run is going to take more than a minute, `prove` says so after its first clean test run.
 
 ## Turn a review comment into a rule
 
@@ -109,7 +109,7 @@ As of version 0.1.0:
 | Large or old codebases | Not tried yet |
 | GitHub Actions workflow | Its script is tested locally, including against a pull request that tampers with the rules. Not run on GitHub yet |
 | Linux | Tested on Node 20, 22 and 26 |
-| macOS | The test suite passes on Node 24 |
+| macOS | The test suite passes on Node 20 and 24 |
 | Windows | Not run yet, and some commands assume a Unix shell. Use WSL |
 
 If you try one of the untested ones, a report is very welcome, good or bad.

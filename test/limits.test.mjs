@@ -7,7 +7,7 @@ import { runTask } from '../src/run.mjs'
 import { check, countProblems } from '../src/check.mjs'
 import { run, tail } from '../src/exec.mjs'
 import { agentFor } from '../src/agent.mjs'
-import { markdown, seconds, terminal } from '../src/report.mjs'
+import { markdown, seconds, terminal, waitNote } from '../src/report.mjs'
 import { findSites } from '../src/bugs.mjs'
 import { makeRepo, tempDir, write, sh, config, SAMPLE, AGE } from './helpers.mjs'
 
@@ -45,6 +45,18 @@ test('a task stops when its money is gone, and each attempt is told what is left
   assert.match(result.ended, /\$1 budget/)
   assert.deepEqual(ledger(root).map((e) => [e.id, e.event, e.verdict, e.attempts, e.usd]), [['a', 'run', 'STOP', 2, 1.5]])
   assert.match(readFileSync(join(root, '.factory/reports/a.md'), 'utf8'), /attempts: 2 · cost: \$1\.50/)
+})
+
+test('codex reports no cost, so it can never look as if its money ran out', () => {
+  const codex = agentFor(config({ agent: 'codex' }), { usdLeft: 1 })
+  assert.deepEqual(codex.read({ code: 0, stdout: 'done', output: 'done' }), { message: 'done', usd: null, error: null, spent: false })
+})
+
+test('a long wait is announced with a way to shorten it, a short one is not', () => {
+  assert.equal(waitNote({ seconds: 2, planned: 18, jobs: 1 }), null)
+  assert.match(waitNote({ seconds: 28, planned: 18, jobs: 1 }), /takes 28s.*about 9 minutes.*--jobs 3/s)
+  assert.match(waitNote({ seconds: 28, planned: 18, jobs: 3 }), /about 4 minutes/)
+  assert.doesNotMatch(waitNote({ seconds: 28, planned: 18, jobs: 3 }), /--jobs/)
 })
 
 test('a reply nobody can read is an error, not an empty budget', () => {

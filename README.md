@@ -46,7 +46,7 @@ $ node .factory/mill.mjs run
 
 That is a real run with Claude Haiku. It changed one test file and nothing else. Its report also asked a person to confirm some odd behaviour it had left alone, such as a coupon of 0 percent being treated as having no percentage at all. After the merge, `src/coupons` opened.
 
-provenmill is held to the same rule, and does not get a free pass. All of its own tests are green, yet in the latest round they caught only 2 of 6 bugs planted in `src`. So that folder is marked guarded, and a person reviews every change to it. The gaps from that round now have tests.
+provenmill is held to the same rule, and does not get a free pass. All of its own tests are green, yet in the latest round they caught 17 of 24 bugs planted in `src`, short of the 80% it asks for. So that folder is marked guarded, and a person reviews every change to it. Each round's gaps get tests, and the next round plants different bugs.
 
 ## Start
 
@@ -136,7 +136,7 @@ A misspelled setting is an error, not something quietly ignored. [Every setting]
 ## Know the limits
 
 - **A caught bug proves the tests are awake, not that the feature is right.** Whether a change does what you wanted is still your call.
-- **Some planted bugs are harmless**, such as a 250 ms wait that becomes 251, so 100% is not the goal. That is why 80% opens an area. Code that is mostly settings like that will stay guarded.
+- **Some planted bugs are harmless**, so 100% is not the goal. That is why 80% opens an area. Large numbers standing alone, such as `timeout: 30000`, are not held against an area at all, but a change that edits one is still checked.
 - **A separate folder is not a sandbox.** Agents run as you, with your access. For work you don't trust, run the factory in a container or a virtual machine.
 - **Slow tests make it slow.** Every planted bug is one test run. `prove.run` lets you use a faster command.
 - **It is new.** See [what has been tested](docs/configuration.md#what-has-been-tested) before relying on it.

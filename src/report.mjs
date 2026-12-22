@@ -11,6 +11,14 @@ const MARK = { stop: '✖', review: '●', note: '·' }
 export const paint = (style, text) => (process.stdout.isTTY && !process.env.NO_COLOR ? styleText(style, text) : text)
 export const seconds = (s) => (s < 60 ? `${s.toFixed(1)}s` : `${Math.floor(s / 60)}m ${Math.round(s % 60)}s`)
 
+// Said once the first clean run shows how slow this is going to be.
+export function waitNote({ seconds: one, planned, jobs }) {
+  const total = (planned / jobs + 1) * one
+  if (total < 60) return null
+  const faster = jobs === 1 ? '\n  --jobs 3 tests three copies at once. Use it if your tests do not share a port or a database.' : ''
+  return `One run of your tests takes ${Math.round(one)}s, so ${planned} planted bugs need about ${Math.ceil(total / 60)} minutes, and more if an area looks good.${faster}`
+}
+
 const planted = (bugs) => {
   if (!bugs) return 'not planted, because the line had already stopped'
   if (!bugs.planted) return 'none planted; this change has no logic to break'
