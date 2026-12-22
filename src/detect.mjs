@@ -10,7 +10,7 @@ export function detect(root) {
   const here = detectDir(root)
   if (here.gates.some((g) => g.name === 'test')) return here
 
-  const found = { stacks: [...here.stacks], gates: [...here.gates], setups: here.setup ? [here.setup] : [], workspaces: here.workspaces }
+  const found = { stacks: [...here.stacks], gates: [...here.gates], setups: here.setup ? [here.setup] : [], browsers: [...here.browsers], workspaces: here.workspaces }
   const dirs = readdirSync(root, { withFileTypes: true })
     .filter((d) => d.isDirectory() && !d.name.startsWith('.') && !SKIP_DIRS.has(d.name)).map((d) => d.name).sort()
   for (const dir of dirs) {
@@ -19,6 +19,7 @@ export function detect(root) {
     found.stacks.push(...sub.stacks)
     found.gates.push(...sub.gates.map((g) => ({ name: `${g.name}:${dir}`, run: `cd ${dir} && ${g.run}` })))
     if (sub.setup) found.setups.push(`cd ${dir} && ${sub.setup}`)
+    found.browsers.push(...sub.browsers.map((b) => `cd ${dir} && ${b}`))
     found.workspaces ||= sub.workspaces
   }
   const { setups, ...rest } = found
@@ -28,7 +29,7 @@ export function detect(root) {
 function detectDir(dir) {
   const has = (...names) => names.some((n) => existsSync(join(dir, n)))
   const read = (name) => (has(name) ? readFileSync(join(dir, name), 'utf8') : '')
-  const result = { stacks: [], gates: [], setup: null, workspaces: false }
+  const result = { stacks: [], gates: [], setup: null, browsers: [], workspaces: false }
   for (const [stack, look] of Object.entries(STACKS)) {
     const found = look({ dir, has, read })
     if (!found) continue
@@ -36,6 +37,7 @@ function detectDir(dir) {
     for (const [name, run] of Object.entries(found.gates))
       if (run && !result.gates.some((g) => g.name === name)) result.gates.push({ name, run })
     result.setup ??= found.setup ?? null
+    if (found.browsers) result.browsers.push(found.browsers)
     result.workspaces ||= Boolean(found.workspaces)
   }
   if (!result.gates.length) {
@@ -66,6 +68,9 @@ const STACKS = {
         test: script('test'),
       },
       setup: Object.keys(deps).length || has('package-lock.json') || manager !== 'npm' ? install : null,
+      // A CI machine starts without browsers. Dependencies go in first, so that
+      // the browsers match the Playwright version the project locked.
+      browsers: deps.playwright || deps['@playwright/test'] ? `${install} && ${{ pnpm: 'pnpm exec', yarn: 'yarn', bun: 'bunx', npm: 'npx' }[manager]} playwright install --with-deps` : null,
       workspaces: Boolean(pkg.workspaces) || has('pnpm-workspace.yaml'),
     }
   },

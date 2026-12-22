@@ -86,6 +86,16 @@ test('the workflow judges with the target branch rules and never overwrites your
   assert.equal(read(root, '.github/workflows/factory.yml'), 'mine')
 })
 
+test('the workflow installs browsers before judging, when the tests drive one', (t) => {
+  const pkg = JSON.stringify({ ...JSON.parse(PACKAGE()), devDependencies: { playwright: '1' } })
+  const root = makeRepo(t, { ...PROJECT, 'package.json': pkg })
+  mill(root, 'init', '--ci')
+  const workflow = read(root, '.github/workflows/factory.yml')
+  const browsers = workflow.indexOf('      - run: npm install && npx playwright install --with-deps\n')
+  assert.ok(browsers > workflow.indexOf('actions/setup-node'))
+  assert.ok(browsers < workflow.indexOf('name: Check the change'))
+})
+
 test('the workflow script really ignores loosened rules in a pull request', (t) => {
   const root = makeRepo(t, PROJECT)
   mill(root, 'init', '--ci')
@@ -117,6 +127,17 @@ test('prove, task and status work together', (t) => {
   const status = mill(root, 'status').out
   assert.match(status, /prove-lib\s+todo/)
   assert.match(status, /add-a-coupon-field\s+todo/)
+})
+
+test('only workspaces get a fresh install for every scratch copy', (t) => {
+  const settings = (extra) => {
+    const pkg = JSON.stringify({ ...JSON.parse(PACKAGE()), dependencies: { a: '1' }, ...extra })
+    const root = makeRepo(t, { ...PROJECT, 'package.json': pkg })
+    mill(root, 'init')
+    return JSON.parse(read(root, '.factory/factory.json'))
+  }
+  assert.equal('prove' in settings({}), false)
+  assert.deepEqual(settings({ workspaces: ['packages/*'] }).prove, { deps: 'install' })
 })
 
 test('proving one path keeps what is known about the others', (t) => {

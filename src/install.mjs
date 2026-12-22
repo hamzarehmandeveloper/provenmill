@@ -32,7 +32,7 @@ const PINS = {
   uv: 'astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2',
 }
 
-function workflow(root, { stacks, setup }) {
+function workflow(root, { stacks, setup, browsers }) {
   const has = (name) => existsSync(join(root, name))
   const nodeVersion = ['.nvmrc', '.node-version'].find(has)
   const steps = [`uses: ${PINS.node}\n        with: { ${nodeVersion ? `node-version-file: ${nodeVersion}` : "node-version: 'lts/*'"} }`]
@@ -40,6 +40,7 @@ function workflow(root, { stacks, setup }) {
   if (/\bbun\b/.test(setup ?? '')) steps.push('run: npm install --global bun')
   if (/\buv\b/.test(setup ?? '')) steps.push(`uses: ${PINS.uv}`)
   if (stacks.includes('go')) steps.push(`uses: ${PINS.go}\n        with: { ${has('go.mod') ? 'go-version-file: go.mod' : 'go-version: stable'} }`)
+  steps.push(...browsers.map((command) => `run: ${command}`))
   return `# Installed by provenmill. Yours to edit; "provenmill init" will not overwrite it.
 # If your tests need a database or another service, add it here.
 name: factory

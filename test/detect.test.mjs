@@ -72,6 +72,15 @@ test('workspaces are flagged, because linked dependencies would point at the wro
   assert.equal(project(t, { 'package.json': { scripts: { test: 'x' } } }).workspaces, false)
 })
 
+test('node: browser tests need their browsers installed, with the version the project locked', (t) => {
+  const lock = { 'package-lock.json': '{}' }
+  const pkg = (deps) => ({ scripts: { test: 'playwright test' }, devDependencies: deps })
+  assert.deepEqual(project(t, { 'package.json': pkg({ '@playwright/test': '1' }), ...lock }).browsers, ['npm ci && npx playwright install --with-deps'])
+  assert.deepEqual(project(t, { 'package.json': pkg({ playwright: '1' }), 'pnpm-lock.yaml': '' }).browsers, ['pnpm install --frozen-lockfile && pnpm exec playwright install --with-deps'])
+  assert.deepEqual(project(t, { 'web/package.json': pkg({ playwright: '1' }), 'web/package-lock.json': '{}' }).browsers, ['cd web && npm ci && npx playwright install --with-deps'])
+  assert.deepEqual(project(t, { 'package.json': pkg({ jest: '1' }), ...lock }).browsers, [])
+})
+
 test('an unknown project reports nothing instead of guessing', (t) => {
-  assert.deepEqual(project(t, { 'notes.txt': '' }), { stacks: [], gates: [], setup: null, workspaces: false })
+  assert.deepEqual(project(t, { 'notes.txt': '' }), { stacks: [], gates: [], setup: null, browsers: [], workspaces: false })
 })
