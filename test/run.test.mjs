@@ -11,7 +11,7 @@ import { makeRepo, tempDir, write, commitAll, sh, config, SAMPLE, AGE, AGE_TEST 
 
 const GOOD_CODE = `${AGE}export function isFree(age) {\n  return age <= 3\n}\n`
 const GOOD_TEST = `${AGE_TEST.replace('fare }', 'fare, isFree }')}assert.deepEqual([2, 3, 4].map(isFree), [true, true, false])\n`
-const IGNORE = { '.factory/.gitignore': 'tasks/\nreports/\nruns.jsonl\n', '.factory/proof.json': '{"areas":{"src":{"planted":18,"caught":18}}}' }
+const IGNORE = { '.factory/.gitignore': 'tasks/\nreports/\nruns.jsonl\n' }
 
 // An "agent" is a script that gets the prompt on stdin and edits files.
 function setup(t, script, { files = {}, task = '# Free entry\nUnder fours are free.', settings = {} } = {}) {
@@ -51,7 +51,7 @@ test('shows the agent what failed and lets it try again', async (t) => {
 })
 
 test('asks for better tests when planted bugs escape', async (t) => {
-  const f = setup(t, `writeFileSync('src/age.mjs', GOOD_CODE); if (prompt.includes('breaks no test')) writeFileSync('test/age.mjs', GOOD_TEST)`)
+  const f = setup(t, `writeFileSync('src/age.mjs', GOOD_CODE); if (prompt.includes('No test notices')) writeFileSync('test/age.mjs', GOOD_TEST)`)
   const result = await go(f)
   assert.deepEqual([result.verdict, result.attempts], ['PASS', 2])
 })
@@ -182,22 +182,24 @@ test('tells the agent its scope, and that checking and committing are not its jo
   assert.match(promptFor({ ...task, testsOnly: true }, config(), null), /only test files/)
 })
 
-test('Ctrl-C during a run stops the agent and leaves no branch or folder behind', async (t) => {
-  const marker = join(tempDir(t), 'agent')
-  const f = setup(t, '')
-  const agent = `echo $$ $PWD > ${marker}; sleep 60`
-  write(f.root, { '.factory/factory.json': JSON.stringify({ agent, gates: f.config.gates }) })
-  const cli = spawn('node', [new URL('../src/cli.mjs', import.meta.url).pathname, 'run', 'free'], { cwd: f.root, stdio: 'ignore' })
-  while (!existsSync(marker) || !readFileSync(marker, 'utf8').includes('/repo')) await wait(50)
-  const [pid, folder] = readFileSync(marker, 'utf8').trim().split(' ')
-  cli.kill('SIGINT')
-  assert.equal((await once(cli, 'exit'))[0], 130)
-  assert.equal(existsSync(folder), false)
-  assert.equal(sh(f.root, 'git', 'branch', '--list', 'factory/*'), '')
-  assert.equal(sh(f.root, 'git', 'worktree', 'list').split('\n').length, 1)
-  await wait(100)
-  assert.throws(() => process.kill(Number(pid), 0), /ESRCH/)
-})
+for (const [signal, code, when] of [['SIGINT', 130, 'Ctrl-C'], ['SIGHUP', 129, 'closing the terminal']]) {
+  test(`${when} during a run leaves nothing behind`, async (t) => {
+    const marker = join(tempDir(t), 'agent')
+    const f = setup(t, '')
+    const agent = `echo $$ $PWD > ${marker}; sleep 60`
+    write(f.root, { '.factory/factory.json': JSON.stringify({ agent, gates: f.config.gates }) })
+    const cli = spawn('node', [new URL('../src/cli.mjs', import.meta.url).pathname, 'run', 'free'], { cwd: f.root, stdio: 'ignore' })
+    while (!existsSync(marker) || !readFileSync(marker, 'utf8').includes('/repo')) await wait(50)
+    const [pid, folder] = readFileSync(marker, 'utf8').trim().split(' ')
+    cli.kill(signal)
+    assert.equal((await once(cli, 'exit'))[0], code)
+    assert.equal(existsSync(folder), false)
+    assert.equal(sh(f.root, 'git', 'branch', '--list', 'factory/*'), '')
+    assert.equal(sh(f.root, 'git', 'worktree', 'list').split('\n').length, 1)
+    await wait(100)
+    assert.throws(() => process.kill(Number(pid), 0), /ESRCH/)
+  })
+}
 
 test('python: an editable install does not make the gates test the original instead of the change', async (t) => {
   const f = setup(t, "writeFileSync('src/shop/tax.py', 'def tax(n):\\n    return n * 9\\n')", {

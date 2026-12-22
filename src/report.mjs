@@ -16,7 +16,7 @@ export function waitNote({ seconds: one, planned, jobs }) {
   const total = (planned / jobs + 1) * one
   if (total < 60) return null
   const faster = jobs === 1 ? '\n  --jobs 3 tests three copies at once. Use it if your tests do not share a port or a database.' : ''
-  return `One run of your tests takes ${Math.round(one)}s, so ${planned} planted bugs need about ${Math.ceil(total / 60)} minutes, and more if an area looks good.${faster}`
+  return `One run of your tests takes ${Math.round(one)}s, so ${planned} planted bugs need about ${Math.ceil(total / 60)} minutes, and more for files that look good.${faster}`
 }
 
 const planted = (bugs) => {
@@ -24,7 +24,7 @@ const planted = (bugs) => {
   if (!bugs.planted) return 'none planted; this change has no logic to break'
   return `${bugs.caught} of ${bugs.planted} caught${bugs.partial ? ' (ran out of time before planting them all)' : ''}`
 }
-const amount = (files) => `${files.length} ${files.length === 1 ? 'file' : 'files'}`
+export const amount = (files) => `${files} ${files === 1 ? 'file' : 'files'}`
 const gateNote = (g) => (g.status === 'pass' && g.problems ? `pass, ${g.problems} known problems` : g.status)
 
 export function terminal({ verdict, files, gates, bugs, findings }) {
@@ -35,7 +35,7 @@ export function terminal({ verdict, files, gates, bugs, findings }) {
   out.push(`  ${paint(good ? 'green' : 'yellow', good ? '✔' : '●')} ${'bugs'.padEnd(width)}  ${planted(bugs)}`, '')
   for (const f of findings) out.push(`  ${paint(f.level === 'stop' ? 'red' : f.level === 'review' ? 'yellow' : 'dim', MARK[f.level])} ${paint('bold', f.guard)}${f.where ? `  ${f.where}` : ''}`, `    ${f.message}`)
   for (const g of gates) if (g.status !== 'pass' && g.output) out.push('', paint('dim', `  ── ${g.name} ──`), g.output.split('\n').slice(-25).map((l) => `  ${l}`).join('\n'))
-  out.push('', `  ${paint(['bold', TONE[verdict]], verdict)}  ${MEANING[verdict]} ${paint('dim', `(${amount(files)})`)}`, '')
+  out.push('', `  ${paint(['bold', TONE[verdict]], verdict)}  ${MEANING[verdict]} ${paint('dim', `(${amount(files.length)})`)}`, '')
   return out.join('\n')
 }
 
@@ -50,7 +50,7 @@ export function markdown({ verdict, files, gates, bugs, findings }, facts = {}) 
   list('stop', 'Stopped by')
   list('review', 'Look at')
   list('note', 'Also seen')
-  const details = [amount(files), ...Object.entries(facts).filter(([, v]) => v != null).map(([k, v]) => `${k}: ${v}`)]
+  const details = [amount(files.length), ...Object.entries(facts).filter(([, v]) => v != null).map(([k, v]) => `${k}: ${v}`)]
   out.push('', `<sub>${details.join(' · ')} · checked by provenmill</sub>`, '')
   return out.join('\n')
 }

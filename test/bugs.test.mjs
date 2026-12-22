@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { findSites, plant, isSource, isTest, areaOf, sample } from '../src/bugs.mjs'
+import { describeBug, findSites, plant, isSource, isTest, sample } from '../src/bugs.mjs'
 
 const swaps = (file, code) => findSites(file, code).map((s) => `${s.before.trim()}→${s.after.trim()}`)
 
@@ -67,13 +67,6 @@ test('tells source, tests and generated files apart', () => {
   assert.equal(isTest('src/contest/a.js'), false)
 })
 
-test('groups files into areas two directories deep', () => {
-  assert.equal(areaOf('packages/core/src/deep/a.ts'), 'packages/core')
-  assert.equal(areaOf('src/a.ts'), 'src')
-  assert.equal(areaOf('a.ts'), '.')
-  assert.equal(areaOf('a/b/c/d.ts', 3), 'a/b/c')
-})
-
 test('sampling is repeatable for a seed and spreads over lines first', () => {
   const code = Array.from({ length: 30 }, (_, i) => `const v${i} = a < b`).join('\n')
   const sites = findSites('a.js', code)
@@ -98,6 +91,27 @@ test('sampling returns to the same line only when a small file has no others lef
   const all = sample(sites, 99, 's')
   assert.equal(all.length, sites.length)
   assert.deepEqual(all.slice(0, 2).map((s) => s.line).sort(), [1, 2])
+})
+
+test('can leave out a whole call, which is how a forgotten save looks', () => {
+  const dropped = (file, code) => findSites(file, code).filter((s) => s.call).map((s) => plant(code, s))
+  assert.deepEqual(dropped('a.js', 'save(order)\nawait db.write(a, f(b));'), ['void 0\nawait db.write(a, f(b));', 'save(order)\nvoid 0;'])
+  assert.deepEqual(dropped('a.py', 'def f():\n    save(order)\n'), ['def f():\n    None\n'])
+  assert.deepEqual(dropped('A.java', '  save(order);\n'), ['  ;\n'])
+  assert.deepEqual(dropped('a.js', 'list.map(f).forEach(send)'), ['void 0'])
+})
+
+test('leaves a call alone when it is not a statement of its own', () => {
+  const calls = (file, code) => findSites(file, code).filter((s) => s.call).length
+  for (const code of ['const x = save(order)', 'return save(order)', 'if (ready(x)) {', 'if(ready(x))', 'f(a) || g(b)', 'save(', 'console.log(x)', "import('./x.mjs')", '  constructor(a) {', '  .then(go)', 'save(a),'])
+    assert.equal(calls('a.js', code), 0, code)
+  assert.equal(calls('a.go', 'save(order)'), 0) // an import left unused would not compile
+})
+
+test('says in words what was planted', () => {
+  assert.equal(describeBug({ before: ' < ', after: ' <= ' }), 'changing `<` to `<=`')
+  assert.equal(describeBug({ before: 'save(order)', after: 'void 0' }), 'leaving out `save(order)`')
+  assert.equal(describeBug({ before: `save(${'x'.repeat(90)})`, after: '' }).length < 80, true)
 })
 
 test('tells a setting, such as a timeout, from a number that takes part in logic', () => {

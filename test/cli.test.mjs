@@ -20,7 +20,6 @@ function project(t, { agent = 'true', files = {} } = {}) {
   const settings = { agent, gates: [{ name: 'test', run: 'node test/all.mjs' }] }
   return makeRepo(t, {
     ...SAMPLE, ...files, '.factory/factory.json': JSON.stringify(settings), '.factory/.gitignore': 'tasks/\nreports/\nruns.jsonl\n',
-    '.factory/proof.json': '{"areas":{"src":{"planted":18,"caught":18,"escaped":[]}}}',
   })
 }
 function goodAgent(t) {
@@ -99,19 +98,29 @@ test('task add never replaces a task you already wrote', (t) => {
 
 test('prove explains a total miss, and says when nothing can be planted', (t) => {
   const none = project(t, { files: { 'test/all.mjs': '' } })
-  const miss = mill(none, ['prove', '--per-area', '1'])
+  const miss = mill(none, ['prove', '--per-file', '1'])
   assert.match(miss.out, /None at all/)
-  assert.match(miss.out, /too few to judge/)
   assert.match(mill(none, ['prove', 'docs']).out, /Found no code/)
 })
 
-test('status lists the best protected areas first', (t) => {
-  const area = (planted, caught) => ({ planted, caught, escaped: [] })
-  const proof = { areas: { a: area(6, 1), b: area(18, 18), c: area(6, 3) } }
-  const root = project(t, { files: {} })
-  writeFileSync(join(root, '.factory/proof.json'), JSON.stringify(proof))
+test('status shows the best protected files first, and drops scores of files that changed', (t) => {
+  const root = project(t, { files: { 'src/a.mjs': 'a', 'src/b.mjs': 'b', 'src/c.mjs': 'c', 'src/d.mjs': 'd' } })
+  const entry = (name, planted, caught) => [`src/${name}.mjs`, { version: sh(root, 'git', 'rev-parse', `HEAD:src/${name}.mjs`), planted, caught, sites: 40, escaped: [] }]
+  writeFileSync(join(root, '.factory/proof.json'), JSON.stringify({ files: Object.fromEntries([entry('a', 6, 1), entry('b', 18, 18), entry('c', 6, 3), entry('d', 18, 18)]) }))
+  writeFileSync(join(root, 'src/d.mjs'), 'changed')
   const { out } = mill(root, ['status'])
-  assert.deepEqual([...out.matchAll(/(?:open|guarded) +(\w) /g)].map((m) => m[1]), ['b', 'c', 'a'])
+  assert.deepEqual([...out.matchAll(/(open|guarded) +src\/(\w)/g)].map((m) => `${m[2]} ${m[1]}`), ['b open', 'c guarded', 'a guarded'])
+  assert.match(out, /1 files? changed since/)
+})
+
+test('a file that is still weak after its first task gets another one', (t) => {
+  const root = project(t)
+  mill(root, ['prove'])
+  mill(root, ['task', 'from-proof'])
+  sh(root, 'git', 'branch', 'factory/prove-lib-loose-mjs')
+  const commit = sh(root, 'git', 'rev-parse', 'HEAD')
+  writeFileSync(join(root, '.factory/runs.jsonl'), `${JSON.stringify({ id: 'prove-lib-loose-mjs', event: 'merged', commit })}\n`)
+  assert.match(mill(root, ['task', 'from-proof']).out, /wrote .*prove-lib-loose-mjs-2\.md/)
 })
 
 test('wrong numbers, wrong subcommands and missing names are refused', (t) => {

@@ -101,7 +101,37 @@ export function changesBetween(cwd, from, to) {
   return files
 }
 
-export const filesAt = (cwd, commit) => git(cwd, ['ls-tree', '-r', '-z', '--name-only', commit]).split('\0').filter(Boolean)
+// Every file at a commit, with the id git gives its exact content.
+export const treeAt = (cwd, commit) => new Map(git(cwd, ['ls-tree', '-r', '-z', commit]).split('\0').filter(Boolean).map((entry) => {
+  const [facts, file] = entry.split('\t')
+  return [file, facts.split(' ')[2]]
+}))
+
+// The text of many files at once. Starting git for each would take minutes on a
+// large project. A file that is not there is left out.
+export function readAt(cwd, commit, files) {
+  const texts = new Map()
+  if (!files.length) return texts
+  const { stdout } = spawnSync('git', ['cat-file', '--batch'], { cwd, input: files.map((file) => `${commit}:${file}\n`).join(''), maxBuffer: 1 << 30 })
+  let at = 0
+  for (const file of files) {
+    const end = stdout.indexOf(10, at)
+    const size = /^[0-9a-f]+ blob (\d+)$/.exec(stdout.toString('utf8', at, end))?.[1]
+    at = end + 1
+    if (size === undefined) continue
+    texts.set(file, stdout.toString('utf8', at, at + Number(size)))
+    at += Number(size) + 1
+  }
+  return texts
+}
+
+// How often each file changed lately. That is where the next change will be too.
+export function churn(cwd) {
+  const counts = new Map()
+  const log = tryGit(cwd, ['-c', 'core.quotePath=false', 'log', '-500', '--format=', '--name-only'])
+  for (const file of log.ok ? log.out.split('\n') : []) counts.set(file, (counts.get(file) ?? 0) + 1)
+  return counts
+}
 
 // Checks a commit out into its own folder under the system temp directory. Only
 // this worktree is ever removed: pruning could drop the user's own ones that

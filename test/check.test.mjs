@@ -5,8 +5,7 @@ import { baseRefs, changesBetween } from '../src/git.mjs'
 import { markdown, terminal } from '../src/report.mjs'
 import { makeRepo, write, commitAll, sh, config, SAMPLE, AGE, AGE_TEST } from './helpers.mjs'
 
-const open = { areas: { src: { planted: 18, caught: 18 } } }
-const judge = (root, options = {}) => check({ root, config: options.config ?? config(), proof: open, base: 'main', seed: 's', floorMs: 2000, ...options })
+const judge = (root, options = {}) => check({ root, config: options.config ?? config(), proof: null, base: 'main', seed: 's', floorMs: 2000, ...options })
 const guards = (result, level) => result.findings.filter((f) => f.level === level).map((f) => f.guard)
 const branch = (t, files = SAMPLE) => {
   const root = makeRepo(t, files)
@@ -15,7 +14,7 @@ const branch = (t, files = SAMPLE) => {
 }
 const FREE = `export function isFree(age) {\n  return age <= 3\n}\n`
 
-test('passes a proven change in an open area', async (t) => {
+test('passes a proven change in a file that holds up', async (t) => {
   const root = branch(t)
   write(root, {
     'src/age.mjs': AGE + FREE,
@@ -76,32 +75,65 @@ test('a failed holdout stops the line without telling the agent what was checked
   assert.equal(JSON.stringify(result.findings).includes('secret-check'), false)
 })
 
-test('a change to a setting is still checked, even where the area itself is open', async (t) => {
-  const root = branch(t, { ...SAMPLE, 'src/limits.mjs': 'export const MAX = 100\n' })
-  write(root, { 'src/limits.mjs': 'export const MAX = 900\n' })
+test('a change to a setting is still checked, even in a proven file', async (t) => {
+  const file = `${AGE}export const MAX = 100\n`
+  const root = branch(t, { ...SAMPLE, 'src/age.mjs': file })
+  write(root, { 'src/age.mjs': file.replace('100', '900') })
   const result = await judge(root)
   assert.equal(result.verdict, 'REVIEW')
   assert.deepEqual(result.bugs.escaped.map((e) => e.before), ['900'])
 })
 
-test('a task to improve one folder is not judged on the folders around it', async (t) => {
-  const code = 'export const f = (a, b) => a < b && b < 9\n'
-  const root = branch(t, { ...SAMPLE, 'main.mjs': code, 'util/a.mjs': code, 'util/deep/b.mjs': code })
-  write(root, { 'test/more.mjs': '// more\n' })
-  const judged = async (area) => {
-    const { bugs } = await judge(root, { task: { allow: [], holdout: [], area, testsOnly: true } })
-    return [...new Set(bugs.escaped.map((e) => e.file))]
-  }
-  assert.deepEqual(await judged('.'), ['main.mjs'])
-  assert.deepEqual(await judged('util'), ['util/a.mjs'])
+test('a file nobody measured is measured on the spot', async (t) => {
+  const root = branch(t)
+  write(root, { 'src/age.mjs': `${AGE}export const NOTE = 'x'\n` })
+  const good = await judge(root, { proof: null })
+  assert.equal(good.verdict, 'PASS')
+  assert.match(good.findings[0].message, /13 of 13 .* measured just now/)
+  write(root, { 'src/age.mjs': AGE, 'lib/loose.mjs': `${SAMPLE['lib/loose.mjs']}export const NOTE = 'x'\n` })
+  const weak = await judge(root, { proof: null })
+  assert.equal(weak.verdict, 'REVIEW')
+  assert.match(weak.findings[0].message, /^Only 0 of 6/)
+  assert.equal(weak.findings[0].where, 'lib/loose.mjs')
 })
 
-test('a test-writing task is judged by fresh bugs in its area', async (t) => {
+test('a score counts only for the version of the file it was measured on', async (t) => {
   const root = branch(t)
-  const task = { allow: [], holdout: [], area: 'lib', testsOnly: true }
+  const loose = (version) => ({ files: { 'lib/loose.mjs': { version, planted: 18, caught: 18, sites: 18, escaped: [] } } })
+  const now = sh(root, 'git', 'rev-parse', 'HEAD:lib/loose.mjs')
+  write(root, { 'lib/loose.mjs': `${SAMPLE['lib/loose.mjs']}export const NOTE = 'x'\n` })
+  assert.equal((await judge(root, { proof: loose(now) })).verdict, 'PASS')
+  assert.equal((await judge(root, { proof: loose('0'.repeat(40)) })).verdict, 'REVIEW')
+})
+
+test('a file that only makes calls cannot pass without evidence', async (t) => {
+  const root = branch(t)
+  write(root, { 'src/index.mjs': "export * from './age.mjs'\nexport const NAME = 'x'\n" })
+  assert.equal((await judge(root)).verdict, 'PASS')
+  write(root, { 'src/index.mjs': "import { rmSync } from 'node:fs'\nexport const wipe = (dir) => rmSync(dir)\n" })
+  const result = await judge(root)
+  assert.equal(result.verdict, 'REVIEW')
+  assert.match(result.findings[0].message, /No bug can be planted/)
+})
+
+test('running out of time is never a pass', async (t) => {
+  const root = branch(t)
+  const rush = { proof: null, minutes: 0.00001 }
+  write(root, { 'src/age.mjs': `${AGE}export const NOTE = 'x'\n` })
+  assert.equal((await judge(root, rush)).verdict, 'REVIEW')
+  write(root, { 'src/age.mjs': AGE, 'test/more.mjs': '// more\n' })
+  const result = await judge(root, { ...rush, task: { allow: [], holdout: [], file: 'src/age.mjs', testsOnly: true } })
+  assert.equal(result.verdict, 'REVIEW')
+  assert.match(result.findings[0].message, /Time ran out/)
+})
+
+test('a task to improve one file is judged on fresh bugs in that file alone', async (t) => {
+  const root = branch(t)
+  const task = { allow: [], holdout: [], file: 'lib/loose.mjs', testsOnly: true }
   write(root, { 'test/loose.mjs': "import '../lib/loose.mjs'\n// looked at it\n" })
   const idle = await judge(root, { task })
   assert.equal(idle.verdict, 'REVIEW')
+  assert.deepEqual([...new Set(idle.bugs.escaped.map((e) => e.file))], ['lib/loose.mjs'])
   assert.ok(guards(idle, 'review').includes('bugs'))
   write(root, { 'test/loose.mjs': `import assert from 'node:assert/strict'
 import { shipping } from '../lib/loose.mjs'
@@ -110,6 +142,14 @@ assert.deepEqual(totals.map((n) => shipping(n, true)), [7, 7, 7, 7, 7, 3, 3, 3, 
 assert.deepEqual(totals.map((n) => shipping(n, false)), [7, 4, 4, 4, 4, 4, 4, 4, 1, 1])
 ` })
   assert.equal((await judge(root, { task })).verdict, 'PASS')
+})
+
+test('a task about a file that is gone cannot pass', async (t) => {
+  const root = branch(t)
+  write(root, { 'test/more.mjs': '// more\n' })
+  const result = await judge(root, { task: { allow: [], holdout: [], file: 'lib/moved.mjs', testsOnly: true } })
+  assert.equal(result.verdict, 'REVIEW')
+  assert.equal(result.findings[0].where, 'lib/moved.mjs')
 })
 
 test('reads exactly the lines a change added and removed, with their numbers', (t) => {
