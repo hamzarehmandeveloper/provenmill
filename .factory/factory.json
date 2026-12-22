@@ -1,0 +1,16 @@
+{
+  "agent": "claude",
+  "gates": [
+    {
+      "name": "test",
+      "run": "npm test"
+    }
+  ],
+  "closed": [
+    "src/agent.mjs",
+    "src/guards.mjs"
+  ],
+  "prove": {
+    "run": "node --test test/glob.test.mjs test/bugs.test.mjs test/detect.test.mjs test/config.test.mjs test/guards.test.mjs test/tasks.test.mjs && node --test test/cli.test.mjs test/limits.test.mjs test/check.test.mjs test/prove.test.mjs && node --test test/run.test.mjs test/install.test.mjs"
+  }
+}

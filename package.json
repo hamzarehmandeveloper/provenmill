@@ -1,0 +1,14 @@
+{
+  "name": "provenmill",
+  "version": "0.1.0",
+  "description": "A software factory that proves its own checks. Plants bugs in your repo, measures which ones your tests catch, and lets coding agents loose only where they do.",
+  "type": "module",
+  "bin": { "provenmill": "src/cli.mjs" },
+  "files": ["src", "templates", "README.md", "LICENSE"],
+  "engines": { "node": ">=20.12" },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "keywords": ["software-factory", "coding-agents", "claude-code", "codex", "mutation-testing", "agents-md", "harness"],
+  "license": "MIT"
+}

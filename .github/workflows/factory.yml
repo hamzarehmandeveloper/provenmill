@@ -1,0 +1,31 @@
+# Installed by provenmill. Yours to edit; "provenmill init" will not overwrite it.
+# If your tests need a database or another service, add it here.
+name: factory
+on: pull_request
+permissions:
+  contents: read
+concurrency:
+  group: factory-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 'lts/*' }
+      # The rules come from the target branch, so a pull request cannot loosen
+      # the checks that judge it.
+      - name: Check the change
+        env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          git worktree add --quiet --detach "$RUNNER_TEMP/trusted" "origin/$BASE"
+          rules="$RUNNER_TEMP/trusted/.factory"
+          if [ ! -f "$rules/mill.mjs" ]; then
+            echo "::notice::$BASE has no factory yet, so this pull request is judged by its own rules."
+            rules=.factory
+          fi
+          node "$rules/mill.mjs" check --ci --base "origin/$BASE" --rules "$rules"
