@@ -22,7 +22,7 @@ There are no dependencies and no build step, and it should stay that way. The co
 ## Two rules
 
 1. **Start with a failing test.** This project judges other people's tests, so its own have to hold up. A pull request here goes through `node .factory/mill.mjs check` like any other.
-2. **A planted bug must still parse.** Swap one token for another of the same kind. If the program stops compiling, the compiler caught it, and that says nothing about the tests.
+2. **A planted bug must still parse.** Swap one token for another of the same kind, or leave out a whole call. If the program stops compiling, the compiler caught it, and that says nothing about the tests.
 
 ## Especially useful
 
