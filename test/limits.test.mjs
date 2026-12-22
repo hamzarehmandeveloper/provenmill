@@ -59,6 +59,20 @@ test('a long wait is announced with a way to shorten it, a short one is not', ()
   assert.doesNotMatch(waitNote({ seconds: 28, planned: 18, jobs: 3 }), /--jobs/)
 })
 
+test('stopping a command also stops what it started in the background', async (t) => {
+  const dir = tempDir(t)
+  write(dir, {
+    'child.cjs': "require('fs').writeFileSync('pid', String(process.pid)); setInterval(() => {}, 1000)",
+    'parent.cjs': "require('child_process').spawn(process.execPath, ['child.cjs'], { detached: true, stdio: 'ignore' }); setInterval(() => {}, 1000)",
+  })
+  const { timedOut } = await run('node parent.cjs', { cwd: dir, timeoutMs: 1500 })
+  assert.equal(timedOut, true)
+  const pid = Number(readFileSync(join(dir, 'pid'), 'utf8'))
+  t.after(() => { try { process.kill(pid, 'SIGKILL') } catch { /* already gone */ } })
+  await new Promise((resolve) => setTimeout(resolve, 200))
+  assert.throws(() => process.kill(pid, 0), /ESRCH/)
+})
+
 test('a reply nobody can read is an error, not an empty budget', () => {
   const claude = agentFor(config({ agent: 'claude' }), { usdLeft: 1 })
   assert.deepEqual(claude.read({ code: 0, stdout: 'Welcome!', output: 'Welcome!' }), { message: '', usd: null, error: 'claude did not return JSON', spent: false })

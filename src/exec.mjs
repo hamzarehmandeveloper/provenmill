@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 
 // Never handed to gates or agents. The tokens could publish things; the rest
 // would make a nested git or node:test talk to the wrong place.
@@ -6,8 +6,28 @@ const WITHHELD = ['GH_TOKEN', 'GITHUB_TOKEN', 'NPM_TOKEN', 'NODE_AUTH_TOKEN', 'N
 
 const running = new Set()
 
+const WINDOWS = process.platform === 'win32'
+const kill = (pid) => { try { process.kill(pid, 'SIGKILL') } catch { /* already gone */ } }
+
+// Everything a command started and has not finished. Browsers and servers often
+// leave the group they were started in, so the group alone would miss them. A
+// planted bug can loop for ever, and must not be left to do so.
+function startedBy(pid) {
+  const children = new Map()
+  for (const line of (spawnSync('ps', ['-A', '-o', 'pid=,ppid='], { encoding: 'utf8' }).stdout ?? '').split('\n')) {
+    const [child, parent] = line.trim().split(/\s+/).map(Number)
+    children.set(parent, [...(children.get(parent) ?? []), child])
+  }
+  const all = [pid]
+  for (let i = 0; i < all.length; i++) all.push(...(children.get(all[i]) ?? []))
+  return all
+}
+
 function killTree(child) {
-  try { process.platform === 'win32' ? child.kill('SIGKILL') : process.kill(-child.pid, 'SIGKILL') } catch { /* already gone */ }
+  if (WINDOWS) return void spawnSync('taskkill', ['/pid', String(child.pid), '/t', '/f'])
+  const all = startedBy(child.pid)
+  kill(-child.pid)
+  all.forEach(kill)
 }
 
 // Runs however the process ends, so Ctrl-C leaves no stray tests or folders.
@@ -29,7 +49,7 @@ export function run(command, { cwd, timeoutMs, input = '', env = {}, keepTokens 
     const started = performance.now()
     const clean = { ...process.env, CI: process.env.CI || 'true', ...env }
     for (const name of WITHHELD) if (!(keepTokens && name.endsWith('TOKEN'))) delete clean[name]
-    const child = spawn(command, { cwd, shell: true, env: clean, detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'] })
+    const child = spawn(command, { cwd, shell: true, env: clean, detached: !WINDOWS, stdio: ['pipe', 'pipe', 'pipe'] })
     running.add(child)
 
     let output = ''
@@ -46,7 +66,7 @@ export function run(command, { cwd, timeoutMs, input = '', env = {}, keepTokens 
     child.on('close', (code) => {
       clearTimeout(timer)
       running.delete(child)
-      killTree(child) // anything it left in the background
+      if (!WINDOWS) kill(-child.pid) // anything it left in the background
       resolve({ code: code ?? 1, timedOut, seconds: (performance.now() - started) / 1000, output, stdout })
     })
   })
