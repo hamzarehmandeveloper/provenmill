@@ -120,6 +120,9 @@ test('tells a setting, such as a timeout, from a number that takes part in logic
   assert.deepEqual(settings('if (gap < 300) go()\nif (status === 404) go()\nconst p = n * 1000\nconst q = n / 100\nreturn 500\nconst r = a ? 200 : b'), [])
   assert.deepEqual(settings('const LIMIT = 20\npage(0, 99)'), [])
   assert.deepEqual(settings('const LIMIT = 100'), ['100'])
+  // The same thing, written out so that people can read it.
+  assert.deepEqual(settings('run(cmd, { timeout: 15 * 60 * 1000 })\nconst MAX = 10 * 1024'), ['15', '60', '1000', '10', '1024'])
+  assert.deepEqual(settings('const area = 3 * 4\nconst ms = minutes * 60 * 1000\nif (age > 24 * 60) go()'), [])
 })
 
 test('code after an empty raw string is still seen', () => {

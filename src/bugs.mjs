@@ -34,9 +34,16 @@ const WORD_SWAPS = [
   [' is not None', [' is None']], [' is None', [' is not None']],
 ]
 // A big number standing alone is nearly always a setting: a timeout, a width, a
-// buffer size. No test should notice one more. Beside an operator it is logic.
-const isSetting = (text, at, digits) =>
-  Number(digits) >= 100 && /(^|[:,([]|(^|[^=!<>])=)\s*$/.test(text.slice(0, at)) && /^\s*([,;)\]}]|$)/.test(text.slice(at + digits.length))
+// buffer size. No test should notice one more. The same goes for one written out,
+// as in 15 * 60 * 1000. Beside anything else, a number is logic.
+function isSetting(text, at, digits) {
+  const [left] = /(?:\b\d+\s*\*\s*)*$/.exec(text.slice(0, at))
+  const [right] = /^(?:\s*\*\s*\d+\b)*/.exec(text.slice(at + digits.length))
+  const value = `${left}${digits}${right}`.split('*').reduce((product, factor) => product * Number(factor), 1)
+  return value >= 100
+    && /(^|[:,([]|(^|[^=!<>])=)\s*$/.test(text.slice(0, at - left.length))
+    && /^\s*([,;)\]}]|$)/.test(text.slice(at + digits.length + right.length))
+}
 const FLIPS = { true: 'false', false: 'true', True: 'False', False: 'True' }
 
 const STRING = '\x01'
