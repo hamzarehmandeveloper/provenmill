@@ -156,7 +156,7 @@ test('proving one path keeps what is known about the others', (t) => {
   mill(root, 'prove', '--per-file', '1')
   mill(root, 'prove', './src/', '--per-file', '1')
   assert.deepEqual(Object.keys(JSON.parse(read(root, '.factory/proof.json')).files).sort(), ['lib/loose.mjs', 'src/age.mjs'])
-  assert.match(mill(root, 'prove', '.', '--per-file', '1').out, /Nothing changed since/)
+  assert.match(mill(root, 'prove', '.', '--per-file', '1').out, /src\/age\.mjs .*caught\n[\s\S]*Nothing changed since/)
 })
 
 for (const stack of ['node', 'python']) {
@@ -167,6 +167,8 @@ for (const stack of ['node', 'python']) {
     const root = join(parent, 'app')
     assert.equal(sh(root, 'git', 'status', '--porcelain'), '')
     const proof = JSON.parse(read(root, '.factory/proof.json'))
+    assert.match(out, /app is ready\.\n\n    cd app\n    node \.factory\/mill\.mjs task add/)
+    assert.match(read(root, 'README.md'), /^# app\n/)
     for (const entry of Object.values(proof.files)) assert.deepEqual([entry.planted >= 5, entry.escaped], [true, []])
   })
 }
@@ -228,4 +230,8 @@ test('pytest judges bugs with the same suite, stopping at the first failure', (t
   const root = makeRepo(t, { 'pyproject.toml': '[tool.pytest.ini_options]\n', 'app.py': 'def f(a, b):\n    return a < b\n' })
   mill(root, 'init')
   assert.equal(JSON.parse(read(root, '.factory/factory.json')).prove.run, 'python3 -m pytest -q -x')
+})
+
+test('init lists everything it wrote', (t) => {
+  assert.match(mill(makeRepo(t, PROJECT), 'init', '--ci').out, /Wrote: \.factory\/, AGENTS\.md, \.github\/workflows\/factory\.yml\n/)
 })

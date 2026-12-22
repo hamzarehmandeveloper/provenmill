@@ -148,7 +148,6 @@ export async function install(root, { dryRun = false, ci = null, commands = {}, 
   if (dryRun) return { found, configured, onGitHub, files: [], notes: [] }
 
   const files = []
-  mkdirSync(join(root, '.factory'), { recursive: true })
   copyEngine(root)
   files.push('.factory/')
 
