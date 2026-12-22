@@ -138,9 +138,9 @@ A misspelled setting is an error, not something quietly ignored. [Every setting]
 - **Slow tests make it slow.** Every planted bug is one test run. `prove.run` lets you use a faster command.
 - **It is new.** See [what has been tested](docs/configuration.md#what-has-been-tested) before relying on it.
 
-## Why build it this way
+## Design
 
-The short version: published evidence says writing code is no longer the bottleneck and checking it is. The longer version, with sources and the failures of earlier factories this design answers, is in [docs/why.md](docs/why.md).
+The reasoning behind these choices is in [docs/why.md](docs/why.md).
 
 ## Contribute
 

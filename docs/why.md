@@ -1,12 +1,10 @@
 # Why it works this way
 
-Research done in December 2026. Most writing on this subject is opinion or comes from someone with a product to sell, so each claim says where it comes from.
-
 ## What a software factory is
 
 One agent in a chat window is not a factory. A factory is what surrounds the agents: a queue of work, a clean place to do it, checks that decide what is acceptable, and a person at the points where judgment matters. The term goes back to 1968. The current meaning took hold in 2025 and 2026.
 
-People describe a range from *dark*, where nobody reads the code, to *lit*, where people still make the decisions that matter. [Addy Osmani](https://addyosmani.com/blog/software-factories/) argues for deciding which kind you want one loop at a time. provenmill makes that decision per folder, from evidence.
+People describe a range from *dark*, where nobody reads the code, to *lit*, where people still make the decisions that matter. provenmill makes that decision per folder, from evidence.
 
 ## Where the idea comes from
 
@@ -16,7 +14,7 @@ Factories test their own inspection. They send a part down the line that was mad
 
 **The environment, more than the model.** OpenAI reports about 1,500 merged pull requests in five months from a team that began with three engineers, and [puts early slowness down to an underspecified environment](https://openai.com/index/harness-engineering/). Its estimate of a tenth of the usual time is exactly that, an estimate. What it describes building: short instructions that point to deeper documents, custom lint rules whose messages tell the agent how to fix the problem, and a separate running app for each change.
 
-**Checking, more than writing.** Osmani: "Verification, not generation, is the real constraint on a factory." Studies point the same way:
+**Checking, more than writing.** Agents produce changes faster than people can judge them, so judging is what limits a factory. Studies point the same way:
 
 - Microsoft engineers who took up command-line agents [merged about 24% more pull requests](https://arxiv.org/abs/2607.01418) than they otherwise would have. The study did not measure quality.
 - A working paper on more than 600 companies found that time from review to merge grew by about half, while finished Jira issues barely moved. We read this only [in summary](https://www.vincirufus.com/en/posts/state-of-software-factories/).
@@ -42,6 +40,6 @@ These come from public incident reports and write-ups about running coding agent
 
 **Why text swaps and not a proper parser for each language?** One implementation covers sixteen languages with nothing to install. The price is that it plants a narrower range of bugs than a dedicated mutation testing tool for one language. If you already use one, keep it.
 
-**Why start with tests?** Osmani's advice for older codebases is to [begin with work that carries no risk](https://addyosmani.com/blog/brownfield-agentic-engineering/), such as writing down current behaviour in tests before changing anything. `task from-proof` produces exactly that kind of work, and doing it is what opens the next area.
+**Why start with tests?** Writing down current behaviour in tests cannot break anything, so it is the safest first job for an agent. `task from-proof` produces exactly that kind of work, and doing it is what opens the next area.
 
 **Why is the checker copied into the repository?** So that CI and agents never download it, and so that a pull request which edits the checker shows up as doing that.
