@@ -45,7 +45,7 @@ $ node .factory/mill.mjs run
 
 That is a real run with Claude Haiku, judged on all 11 bugs that file has room for, not only the four it was told about. It added one test file and changed nothing else. Its report also lists odd behaviour it found and left alone, such as a negative discount that raises the price. After the merge, `src/coupons/apply.mjs` opened.
 
-provenmill is held to the same rule, and does not get a free pass. All of its tests were green when it first scored its own files one by one, yet none of the 6 bugs planted in `src/report.mjs` were caught: the verdict could have vanished from the terminal unnoticed. That file has tests now and catches 16 of 18. Five of its files are open so far. The rest are guarded, so a person reviews every change to them.
+provenmill is held to the same rule, and does not get a free pass. All of its tests were green when it first scored its own files one by one, yet none of the 6 bugs planted in `src/report.mjs` were caught: the verdict could have vanished from the terminal unnoticed. That file has tests now and catches 16 of 18. Four of its files are open so far. A person reviews every change to the rest.
 
 ## Start
 
