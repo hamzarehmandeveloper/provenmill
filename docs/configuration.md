@@ -19,7 +19,9 @@ All settings live in `.factory/factory.json`. Everything except `gates` is optio
 | `limits.gateMinutes` | 15 | A gate still running after this has failed. |
 | `prove.open` | 0.8 | Share of planted bugs that must be caught for an area to open. |
 | `prove.min` | 5 | Fewest planted bugs that count as evidence. |
-| `prove.perArea`, `prove.perChange` | 6, 8 | How many to plant in each area, and in each change. |
+| `prove.perArea` | 6 | How many to plant in each area as a first look. |
+| `prove.confirm` | 18 | How many an area that looks good must hold up over before it opens. If its code has room for fewer, all of them. |
+| `prove.perChange` | 8 | How many to plant in each change. |
 | `prove.minutes` | 10 | Time limit for planting. |
 | `prove.depth` | 2 | Folder levels that make up an area. `src/auth/login.js` belongs to `src/auth`. |
 | `prove.run` | | A faster stand-in for the test gates. `{file}` becomes the changed file. |
@@ -99,9 +101,10 @@ As of version 0.1.0:
 | | State |
 |---|---|
 | Node and Python projects | Tested from start to finish on small projects, by the test suite |
+| A real Node project | Run on one of about 1,400 lines, whose tests drive a browser and take 27 seconds. `init` took half a minute and `prove` four to five |
 | Go, Rust, Java, Ruby, PHP, Elixir | Commands are detected and bugs can be planted, but nobody has run it on a real project yet |
 | Kotlin, C#, Swift, Scala, Dart, C, C++ | Bugs can be planted. Name the test command yourself with `init --test` |
-| Claude Code | One real task finished |
+| Claude Code | Three real test-writing tasks, with Claude Haiku, at $0.03 to $0.05 each. Two passed, one went to review |
 | Codex | Options checked against Codex 0.179, but no real task run yet |
 | Large or old codebases | Not tried yet |
 | GitHub Actions workflow | Its script is tested locally, including against a pull request that tampers with the rules. Not run on GitHub yet |

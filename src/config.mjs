@@ -17,8 +17,9 @@ export const DEFAULTS = {
     gateMinutes: 15,
   },
   prove: {
-    open: 0.8, min: 5, // share caught, and how many bugs, before an area opens
-    perArea: 6, perChange: 8, minutes: 10, depth: 2,
+    open: 0.8, min: 5, // share caught, and the fewest bugs that say anything
+    perArea: 6, confirm: 18, // a first look, then how many it takes to open
+    perChange: 8, minutes: 10, depth: 2,
     run: null, // faster stand-in for the test gates; {file} is the changed file
     deps: 'link', // "link" shares installed dependencies, "install" runs setup
   },
@@ -80,8 +81,12 @@ export function loadProof(root) {
   return existsSync(file) ? readJson(file) : null
 }
 
+export const looksGood = ({ planted, caught }, { prove }) => planted >= prove.min && caught / planted >= prove.open
+
+// Six bugs can all be caught by luck. An area opens after a longer round, or
+// once every bug its code has room for has been planted.
 export const isOpen = (area, config) =>
-  Boolean(area) && area.planted >= config.prove.min && area.caught / area.planted >= config.prove.open
+  Boolean(area) && looksGood(area, config) && area.planted >= Math.min(config.prove.confirm, area.sites ?? Infinity)
 
 // open: agents may work here, and the tests have shown they would notice.
 // guarded: nobody has shown that yet, so a person reviews.

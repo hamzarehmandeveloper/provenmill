@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { parseConfig, zoneOf } from '../src/config.mjs'
 
 const minimal = { gates: [{ name: 'test', run: 'npm test' }] }
-const proof = (planted, caught) => ({ areas: { src: { planted, caught } } })
+const proof = (planted, caught, sites = 200) => ({ areas: { src: { planted, caught, sites } } })
 
 test('fills in defaults so a config can be tiny', () => {
   const c = parseConfig(minimal)
@@ -45,10 +45,18 @@ test('a rule must catch its own bad example and leave its good one alone', () =>
 
 test('an area opens only with enough bugs and a high enough catch rate', () => {
   const c = parseConfig(minimal)
-  assert.equal(zoneOf('src/a.js', c, proof(5, 4)), 'open')
-  assert.equal(zoneOf('src/a.js', c, proof(10, 7)), 'guarded')
+  assert.equal(zoneOf('src/a.js', c, proof(18, 15)), 'open')
+  assert.equal(zoneOf('src/a.js', c, proof(18, 14)), 'guarded')
   assert.equal(zoneOf('src/a.js', c, proof(4, 4)), 'guarded')
   assert.equal(zoneOf('src/a.js', c, null), 'guarded')
+})
+
+test('a few lucky catches do not open an area that has room for more bugs', () => {
+  const c = parseConfig(minimal)
+  assert.equal(zoneOf('src/a.js', c, proof(6, 6)), 'guarded')
+  assert.equal(zoneOf('src/a.js', c, proof(17, 17)), 'guarded')
+  assert.equal(zoneOf('src/a.js', c, proof(6, 6, 6)), 'open')
+  assert.equal(zoneOf('src/a.js', c, { areas: { src: { planted: 6, caught: 6 } } }), 'guarded')
 })
 
 test('closed beats any amount of proof', () => {

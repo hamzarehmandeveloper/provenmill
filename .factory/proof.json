@@ -1,33 +1,48 @@
 {
   "areas": {
     "src": {
-      "planted": 20,
-      "caught": 18,
+      "planted": 6,
+      "caught": 2,
+      "sites": 563,
       "escaped": [
         {
-          "file": "src/report.mjs",
-          "line": 22,
-          "before": "8",
-          "after": "9"
+          "file": "src/cli.mjs",
+          "line": 224,
+          "before": " - ",
+          "after": " + "
         },
         {
           "file": "src/install.mjs",
-          "line": 88,
-          "before": "6",
-          "after": "7"
+          "line": 159,
+          "before": " && ",
+          "after": " || "
+        },
+        {
+          "file": "src/agent.mjs",
+          "line": 16,
+          "before": "false",
+          "after": "true"
+        },
+        {
+          "file": "src/bugs.mjs",
+          "line": 89,
+          "before": "1",
+          "after": "2"
         }
       ],
       "on": "2026-12-22"
     },
     "templates/node": {
-      "planted": 12,
-      "caught": 12,
+      "planted": 14,
+      "caught": 14,
+      "sites": 14,
       "escaped": [],
       "on": "2026-12-22"
     },
     "templates/python": {
-      "planted": 12,
-      "caught": 12,
+      "planted": 14,
+      "caught": 14,
+      "sites": 14,
       "escaped": [],
       "on": "2026-12-22"
     }

@@ -6,6 +6,7 @@ import { join, delimiter } from 'node:path'
 import { runTask } from '../src/run.mjs'
 import { check, countProblems } from '../src/check.mjs'
 import { run, tail } from '../src/exec.mjs'
+import { agentFor } from '../src/agent.mjs'
 import { markdown, seconds, terminal } from '../src/report.mjs'
 import { findSites } from '../src/bugs.mjs'
 import { makeRepo, tempDir, write, sh, config, SAMPLE, AGE } from './helpers.mjs'
@@ -44,6 +45,12 @@ test('a task stops when its money is gone, and each attempt is told what is left
   assert.match(result.ended, /\$1 budget/)
   assert.deepEqual(ledger(root).map((e) => [e.id, e.event, e.verdict, e.attempts, e.usd]), [['a', 'run', 'STOP', 2, 1.5]])
   assert.match(readFileSync(join(root, '.factory/reports/a.md'), 'utf8'), /attempts: 2 · cost: \$1\.50/)
+})
+
+test('a reply nobody can read is an error, not an empty budget', () => {
+  const claude = agentFor(config({ agent: 'claude' }), { usdLeft: 1 })
+  assert.deepEqual(claude.read({ code: 0, stdout: 'Welcome!', output: 'Welcome!' }), { message: '', usd: null, error: 'claude did not return JSON', spent: false })
+  assert.equal(claude.read({ code: 1, stdout: '', output: 'not signed in' }).error, 'not signed in')
 })
 
 test('a task stops after its attempts, keeping the unfinished branch for a person', async (t) => {

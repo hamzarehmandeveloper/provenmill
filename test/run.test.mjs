@@ -11,7 +11,7 @@ import { makeRepo, tempDir, write, commitAll, sh, config, SAMPLE, AGE, AGE_TEST 
 
 const GOOD_CODE = `${AGE}export function isFree(age) {\n  return age <= 3\n}\n`
 const GOOD_TEST = `${AGE_TEST.replace('fare }', 'fare, isFree }')}assert.deepEqual([2, 3, 4].map(isFree), [true, true, false])\n`
-const IGNORE = { '.factory/.gitignore': 'tasks/\nreports/\nruns.jsonl\n', '.factory/proof.json': '{"areas":{"src":{"planted":6,"caught":6}}}' }
+const IGNORE = { '.factory/.gitignore': 'tasks/\nreports/\nruns.jsonl\n', '.factory/proof.json': '{"areas":{"src":{"planted":18,"caught":18}}}' }
 
 // An "agent" is a script that gets the prompt on stdin and edits files.
 function setup(t, script, { files = {}, task = '# Free entry\nUnder fours are free.', settings = {} } = {}) {

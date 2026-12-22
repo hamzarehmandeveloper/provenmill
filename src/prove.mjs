@@ -10,6 +10,7 @@ import { addWorktree, filesAt, snapshot, tryGit } from './git.mjs'
 import { isMissing, quote, run, tail } from './exec.mjs'
 import { areaOf, findSites, isSource, plant, sample } from './bugs.mjs'
 import { matches } from './glob.mjs'
+import { looksGood } from './config.mjs'
 
 const DEPENDENCY_DIRS = new Set(['node_modules', '.venv', 'venv', 'vendor', 'deps'])
 
@@ -21,7 +22,8 @@ export function linkDependencies(root, copy) {
   const walk = (dir, depth) => {
     const ownsVenv = existsSync(join(dir, 'uv.lock')) || existsSync(join(dir, 'poetry.lock'))
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      if (!entry.isDirectory() || entry.name === '.git') continue
+      const linkedDeps = entry.isSymbolicLink() && DEPENDENCY_DIRS.has(entry.name)
+      if (!(entry.isDirectory() || linkedDeps) || entry.name === '.git') continue
       const path = join(dir, entry.name)
       const target = join(copy, relative(root, path))
       if (!DEPENDENCY_DIRS.has(entry.name)) { if (depth < 3 && !entry.name.startsWith('.')) walk(path, depth + 1); continue }
@@ -56,7 +58,7 @@ export const copyEnv = (dir) => ({
   PYTHONPATH: [dir, join(dir, 'src'), process.env.PYTHONPATH].filter(Boolean).join(process.platform === 'win32' ? ';' : ':'),
 })
 
-export async function plantAndTest({ root, commit, sites, config, jobs = 1, minutes = config.prove.minutes, floorMs = 10_000, onResult }) {
+export async function plantAndTest({ root, commit, sites, config, jobs = 1, minutes = config.prove.minutes, floorMs = 10_000, more = () => [], onResult }) {
   if (!sites.length) return { results: [], partial: false }
   const commands = proofCommands(config)
   if (!commands.length) throw new Error('No gate can judge a planted bug. Add a gate called "test" to factory.json.')
@@ -84,9 +86,11 @@ export async function plantAndTest({ root, commit, sites, config, jobs = 1, minu
     const normal = await control('in a clean copy, before any bug was planted')
     const timeoutMs = Math.max(floorMs, normal * 4)
     const deadline = performance.now() + minutes * 60_000
-    const queue = sites.map((site, index) => ({ site, index }))
     const results = []
-    await Promise.all(copies.map(async ({ dir }) => {
+    let queue = []
+    let total = 0
+    const add = (next) => { queue = next.map((site) => ({ site, index: total++ })) }
+    const work = () => Promise.all(copies.map(async ({ dir }) => {
       while (queue.length && performance.now() < deadline) {
         const { site, index } = queue.shift()
         const path = join(dir, site.file)
@@ -98,6 +102,12 @@ export async function plantAndTest({ root, commit, sites, config, jobs = 1, minu
         onResult?.(results[index])
       }
     }))
+    add(sites)
+    await work()
+    if (!queue.length) {
+      add(more(results))
+      await work()
+    }
     const done = results.filter(Boolean)
     if (done.some((r) => r.caught)) await control('in a clean copy, after the bugs were removed')
     return { results: done, partial: queue.length > 0 }
@@ -110,30 +120,43 @@ const readAt = (root, commit, file) => tryGit(root, ['show', `${commit}:${file}`
 
 export const escape = ({ file, line, before, after }) => ({ file, line, before, after })
 
-export async function proveAreas({ root, config, commit = snapshot(root), paths = [], perArea = config.prove.perArea, seed = commit, ...options }) {
+export async function proveAreas({ root, config, commit = snapshot(root), paths = [], only = null, perArea = config.prove.perArea, seed = commit, ...options }) {
   const byArea = new Map()
   for (const file of filesAt(root, commit)) {
     if (!isSource(file) || (paths.length && !matches(file, paths))) continue
+    const area = areaOf(file, config.prove.depth)
+    if (only && area !== only) continue
     const { ok, out } = readAt(root, commit, file)
     if (!ok) continue
-    const area = areaOf(file, config.prove.depth)
     byArea.set(area, [...(byArea.get(area) ?? []), ...findSites(file, out)])
   }
 
-  // One bug per area in turn, so running out of time still covers every area.
-  const queues = [...byArea.values()].map((sites) => sample(sites, perArea, seed))
-  const sites = []
-  for (let i = 0; i < perArea; i++) for (const queue of queues) if (queue[i]) sites.push(queue[i])
-
-  const { results, partial } = await plantAndTest({ root, commit, sites, config, ...options })
-  const areas = {}
-  for (const { site, caught } of results) {
-    const area = (areas[areaOf(site.file, config.prove.depth)] ??= { planted: 0, caught: 0, escaped: [] })
-    area.planted++
-    if (caught) area.caught++
-    else area.escaped.push(escape(site))
+  // A weak area shows itself in a few bugs. One that looks good gets a longer
+  // round, because a good start may be luck and opening it is a promise.
+  const picks = [...byArea].map(([area, sites]) => [area, sample(sites, Math.max(perArea, config.prove.confirm), seed)])
+  const tally = (results) => {
+    const areas = {}
+    for (const { site, caught } of results) {
+      const name = areaOf(site.file, config.prove.depth)
+      const area = (areas[name] ??= { planted: 0, caught: 0, sites: byArea.get(name).length, escaped: [] })
+      area.planted++
+      if (caught) area.caught++
+      else area.escaped.push(escape(site))
+    }
+    return areas
   }
-  return { areas, partial }
+  const more = (results) => {
+    const areas = tally(results)
+    return inTurn(picks.filter(([area]) => areas[area] && looksGood(areas[area], config)).map(([, sites]) => sites.slice(perArea)))
+  }
+  const { results, partial } = await plantAndTest({ root, commit, sites: inTurn(picks.map(([, sites]) => sites.slice(0, perArea))), more, config, ...options })
+  return { areas: tally(results), partial }
+}
+
+// One bug per area in turn, so running out of time still covers every area.
+const inTurn = (queues) => {
+  const longest = Math.max(0, ...queues.map((queue) => queue.length))
+  return Array.from({ length: longest }, (_, i) => queues.flatMap((queue) => queue[i] ?? [])).flat()
 }
 
 // The same test, aimed only at the lines a change added.

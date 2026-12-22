@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, lstatSync, rmSync } from 'node:fs'
+import { existsSync, lstatSync, rmSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { proveAreas, linkDependencies } from '../src/prove.mjs'
 import { makeRepo, tempDir, write, sh, config, SAMPLE } from './helpers.mjs'
@@ -10,8 +10,8 @@ const prove = (root, options = {}) => proveAreas({ root, config: options.config 
 test('a tested area catches its bugs and an untested one lets them all escape', async (t) => {
   const { areas, partial } = await prove(makeRepo(t, SAMPLE))
   assert.equal(partial, false)
-  assert.equal(areas.src.planted, 6)
-  assert.equal(areas.src.caught, 6)
+  assert.equal(areas.src.planted, 13)
+  assert.equal(areas.src.caught, 13)
   assert.deepEqual(areas.src.escaped, [])
   assert.equal(areas.lib.caught, 0)
   assert.equal(areas.lib.escaped.length, areas.lib.planted)
@@ -19,11 +19,26 @@ test('a tested area catches its bugs and an untested one lets them all escape', 
   assert.deepEqual(Object.keys(areas.lib.escaped[0]).sort(), ['after', 'before', 'file', 'line'])
 })
 
+test('an area that looks good has to hold up over a longer second round', async (t) => {
+  const lines = (from, to) => Array.from({ length: to - from }, (_, i) => `export const f${from + i} = (a, b) => a === b\n`).join('')
+  const calls = (from, to) => Array.from({ length: to - from }, (_, i) => `assert.equal(m.f${from + i}(1, 1), true)\n`).join('')
+  const root = makeRepo(t, {
+    'good/a.mjs': lines(0, 30), 'weak/a.mjs': lines(0, 30), 'tiny/a.mjs': lines(0, 7),
+    'test/all.mjs': `import assert from 'node:assert/strict'\nimport * as m from '../good/a.mjs'\nimport * as n from '../tiny/a.mjs'\nimport '../weak/a.mjs'\n${calls(0, 30)}${calls(0, 7).replaceAll('m.f', 'n.f')}`,
+  })
+  const { areas, partial } = await prove(root, { jobs: 4 })
+  const count = ({ planted, caught, sites }) => [planted, caught, sites]
+  assert.equal(partial, false)
+  assert.deepEqual(count(areas.good), [18, 18, 30])
+  assert.deepEqual(count(areas.weak), [6, 0, 30])
+  assert.deepEqual(count(areas.tiny), [7, 7, 7])
+})
+
 test('sees uncommitted work, works before the first commit, and leaves no trace', async (t) => {
   const root = makeRepo(t, SAMPLE, { commit: false })
   const before = sh(root, 'git', 'status', '--porcelain', '-uall')
   const { areas } = await prove(root, { paths: ['src'] })
-  assert.equal(areas.src.caught, 6)
+  assert.equal(areas.src.caught, 13)
   assert.deepEqual(Object.keys(areas), ['src'])
   assert.equal(sh(root, 'git', 'status', '--porcelain', '-uall'), before)
   assert.equal(sh(root, 'git', 'worktree', 'list').split('\n').length, 1)
@@ -74,7 +89,7 @@ test('shares installed dependencies with the scratch copy', async (t) => {
     'node_modules/dep/i.js': 'export default 1\n',
   })
   const { areas } = await prove(root, { paths: ['src'] })
-  assert.equal(areas.src.caught, 6)
+  assert.equal(areas.src.caught, 13)
   assert.equal(existsSync(join(root, 'node_modules/dep/i.js')), true) // cleaning up removed the link, not the original
 })
 
@@ -85,6 +100,13 @@ test('never links a uv environment, because uv would rewire the original to the 
   assert.deepEqual(linkDependencies(root, copy), ['node_modules'])
   assert.equal(existsSync(join(copy, '.venv')), false)
   assert.equal(lstatSync(join(copy, 'node_modules')).isSymbolicLink(), true)
+})
+
+test('a dependency folder that is itself a link is linked too', (t) => {
+  const root = tempDir(t)
+  const real = tempDir(t)
+  symlinkSync(real, join(root, 'node_modules'), 'junction')
+  assert.deepEqual(linkDependencies(root, tempDir(t)), ['node_modules'])
 })
 
 test('stops planting when time runs out and says so', async (t) => {
@@ -101,7 +123,7 @@ test('running several copies at once gives the same answer', async (t) => {
 test('prove.run replaces the gates and is told which file changed', async (t) => {
   const root = makeRepo(t, { ...SAMPLE, 'quick.mjs': "if (process.argv[2] === 'src/age.mjs') await import('./test/age.mjs')\n" })
   const { areas } = await prove(root, { config: config({ prove: { run: 'node quick.mjs {file}' } }) })
-  assert.equal(areas.src.caught, 6)
+  assert.equal(areas.src.caught, 13)
   assert.equal(areas.lib.caught, 0)
 })
 

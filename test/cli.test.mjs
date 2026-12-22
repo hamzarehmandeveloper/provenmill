@@ -20,7 +20,7 @@ function project(t, { agent = 'true', files = {} } = {}) {
   const settings = { agent, gates: [{ name: 'test', run: 'node test/all.mjs' }] }
   return makeRepo(t, {
     ...SAMPLE, ...files, '.factory/factory.json': JSON.stringify(settings), '.factory/.gitignore': 'tasks/\nreports/\nruns.jsonl\n',
-    '.factory/proof.json': '{"areas":{"src":{"planted":6,"caught":6,"escaped":[]}}}',
+    '.factory/proof.json': '{"areas":{"src":{"planted":18,"caught":18,"escaped":[]}}}',
   })
 }
 function goodAgent(t) {
@@ -103,6 +103,15 @@ test('prove explains a total miss, and says when nothing can be planted', (t) =>
   assert.match(miss.out, /None at all/)
   assert.match(miss.out, /too few to judge/)
   assert.match(mill(none, ['prove', 'docs']).out, /Found no code/)
+})
+
+test('status lists the best protected areas first', (t) => {
+  const area = (planted, caught) => ({ planted, caught, escaped: [] })
+  const proof = { areas: { a: area(6, 1), b: area(18, 18), c: area(6, 3) } }
+  const root = project(t, { files: {} })
+  writeFileSync(join(root, '.factory/proof.json'), JSON.stringify(proof))
+  const { out } = mill(root, ['status'])
+  assert.deepEqual([...out.matchAll(/(?:open|guarded) +(\w) /g)].map((m) => m[1]), ['b', 'c', 'a'])
 })
 
 test('wrong numbers, wrong subcommands and missing names are refused', (t) => {

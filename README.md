@@ -15,37 +15,38 @@ A small shop project. Three tests, all green, 100% line coverage:
 ```
 $ node .factory/mill.mjs prove
 
-  open     src/cart     6 of 6 caught
-  guarded  src/coupons  2 of 6 caught
+  open     src/cart     12 of 12 caught
+  guarded  src/coupons  1 of 6 caught
 
-  8 of 12 planted bugs were caught.
+  13 of 18 planted bugs were caught.
 
   Bugs your tests let through:
-    src/coupons/apply.mjs:3  < → >=
-    src/coupons/apply.mjs:2  < → <=
+    src/coupons/apply.mjs:3  0 → 1
     src/coupons/apply.mjs:4  100 → 101
+    src/coupons/apply.mjs:2  < → <=
+    src/coupons/apply.mjs:5  0 → 1
     src/coupons/apply.mjs:3  > → >=
 ```
 
-Four of six bugs in the coupon code went unnoticed. So the factory's first job is to fix that:
+Five of six bugs in the coupon code went unnoticed. So the factory's first job is to fix that:
 
 ```
 $ node .factory/mill.mjs task from-proof
   wrote .factory/tasks/prove-src-coupons.md
 
 $ node .factory/mill.mjs run
-  ✔ test      pass  1.3s
-  ✔ bugs      6 of 6 caught
+  ✔ test      pass  0.3s
+  ✔ bugs      11 of 11 caught
 
   PASS  Every gate is green and nothing here needs a closer look. (1 file)
 
-  prove-src-coupons: everything passed, after 1 attempt and 1m 26s, $0.03.
+  prove-src-coupons: everything passed, after 1 attempt and 1m 20s, $0.03.
   Branch  factory/prove-src-coupons
 ```
 
-That is a real run with Claude Haiku. It changed one test file and nothing else. Its report also pointed out a bug it had been told not to touch: a coupon with no amount makes the price `NaN`. After the merge, `src/coupons` opened.
+That is a real run with Claude Haiku. It changed one test file and nothing else. Its report also asked a person to confirm some odd behaviour it had left alone, such as a coupon of 0 percent being treated as having no percentage at all. After the merge, `src/coupons` opened.
 
-provenmill is held to the same rule. The first time it ran on itself, 5 of 12 bugs got past its own 115 passing tests. Closing those gaps, and the ones the next round found, took it to 18 of 20 on fresh bugs. It also turned up two conditions that did nothing and could be deleted.
+provenmill is held to the same rule, and does not get a free pass. All of its own tests are green, yet in the latest round they caught only 2 of 6 bugs planted in `src`. So that folder is marked guarded, and a person reviews every change to it. The gaps from that round now have tests.
 
 ## Start
 
@@ -90,7 +91,7 @@ node .factory/mill.mjs run                               # add --pr to open a pu
 
 | | What it means | What an agent may do |
 |---|---|---|
-| **open** | At least 5 bugs planted, at least 80% caught | Work here; can reach PASS |
+| **open** | At least 80% caught, over 18 planted bugs or as many as the code has room for | Work here; can reach PASS |
 | **guarded** | Not shown yet | Work here; a person reviews |
 | **closed** | You said so: auth, billing, migrations | Nothing, unless the task names the path |
 
@@ -99,6 +100,8 @@ node .factory/mill.mjs run                               # add --pr to open a pu
 - **STOP**: a gate failed, a secret was added, or an agent left its files.
 - **REVIEW**: a person should look, and the reasons are listed. For example: a guarded area, a skipped test, a change too big to review, or planted bugs that nobody noticed.
 - **PASS**: the gates are green, the area is open, *and* bugs planted in this very change were caught.
+
+An area gets 6 bugs first. If that looks good, it gets the rest, because six catches can be luck: tests that miss half of all bugs would still pass a round of six about one time in nine. Over 18 bugs that drops to less than one in 300.
 
 provenmill never merges anything. That stays with you.
 
@@ -133,7 +136,7 @@ A misspelled setting is an error, not something quietly ignored. [Every setting]
 ## Know the limits
 
 - **A caught bug proves the tests are awake, not that the feature is right.** Whether a change does what you wanted is still your call.
-- **Some planted bugs are harmless**, so 100% is not the goal. That is why 80% opens an area.
+- **Some planted bugs are harmless**, such as a 250 ms wait that becomes 251, so 100% is not the goal. That is why 80% opens an area. Code that is mostly settings like that will stay guarded.
 - **A separate folder is not a sandbox.** Agents run as you, with your access. For work you don't trust, run the factory in a container or a virtual machine.
 - **Slow tests make it slow.** Every planted bug is one test run. `prove.run` lets you use a faster command.
 - **It is new.** See [what has been tested](docs/configuration.md#what-has-been-tested) before relying on it.

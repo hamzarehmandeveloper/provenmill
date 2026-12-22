@@ -62,7 +62,8 @@ export async function check({ root, cwd = root, config, proof, base = config.bas
     const shared = { root, config, commit, ...options }
     bugs = await proveChange({ ...shared, changes })
     if (task?.area) {
-      const { areas } = await proveAreas({ ...shared, paths: task.area === '.' ? [] : [task.area] })
+      const { areas, partial } = await proveAreas({ ...shared, only: task.area })
+      bugs.partial ||= partial
       for (const area of Object.values(areas)) {
         bugs.planted += area.planted
         bugs.caught += area.caught

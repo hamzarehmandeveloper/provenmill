@@ -49,13 +49,14 @@ export function tasksFromProof(proof) {
   return Object.entries(proof.areas)
     .filter(([, area]) => area.escaped?.length)
     .sort(([, a], [, b]) => a.caught / a.planted - b.caught / b.planted)
-    .map(([area, { escaped }]) => ({
+    .map(([area, { escaped }]) => ({ area, escaped, place: area === '.' ? 'the main folder' : `\`${area}\`` }))
+    .map(({ area, escaped, place }) => ({
       id: `prove-${area === '.' ? 'root' : area.replace(/[^\w]+/g, '-')}`,
       text: `---
-title: Catch the bugs that escaped in ${area}
+title: Catch the bugs that escaped in ${place.replaceAll('`', '')}
 area: ${area}
 ---
-Each line below is a bug that was planted in \`${area}\` on purpose. The test suite passed anyway.
+Each line below is a bug that was planted in ${place} on purpose. The test suite passed anyway.
 
 ${escaped.map(describe).join('\n')}
 
@@ -68,7 +69,7 @@ Write tests that would fail if each of these bugs were real.
 
 ## Acceptance
 - The full test suite passes on the unchanged code.
-- Fresh bugs planted in \`${area}\` are caught too, not only the ones listed here.
+- Fresh bugs planted in ${place} are caught too, not only the ones listed here.
 `,
     }))
 }

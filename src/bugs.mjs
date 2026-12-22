@@ -86,7 +86,7 @@ function mask(code, lang) {
     else if (c === '"' || c === "'") end = quoted(c, i)
     else if (c === '/' && lang.js) end = regex(i)
     if (end === null) i++
-    else { blank(i, end, fill); i = Math.max(end, i + 1) }
+    else { blank(i, end, fill); i = end }
   }
   return out.join('')
 }

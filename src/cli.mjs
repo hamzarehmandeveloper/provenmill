@@ -6,7 +6,7 @@ import { STACKS, install, scaffold } from './install.mjs'
 import { VERSION } from './version.mjs'
 import { baseRefs, findRoot, git, tryGit } from './git.mjs'
 import { check } from './check.mjs'
-import { isOpen, loadConfig, loadProof } from './config.mjs'
+import { isOpen, looksGood, loadConfig, loadProof } from './config.mjs'
 import { readLedger, runTask, taskStates } from './run.mjs'
 import { markdown, paint, seconds, terminal } from './report.mjs'
 import { proveAreas } from './prove.mjs'
@@ -223,7 +223,7 @@ function printAreas(areas, config) {
   say('')
   for (const [name, area] of Object.entries(areas).sort(([, a], [, b]) => b.caught / b.planted - a.caught / a.planted)) {
     const open = isOpen(area, config)
-    const few = !open && area.planted < config.prove.min ? paint('dim', '  too few to judge') : ''
+    const few = !open && (area.planted < config.prove.min || looksGood(area, config)) ? paint('dim', '  too few to judge') : ''
     say(`  ${paint(open ? 'green' : 'yellow', open ? 'open   ' : 'guarded')}  ${name.padEnd(width)}  ${area.caught} of ${area.planted} caught${few}`)
   }
 }

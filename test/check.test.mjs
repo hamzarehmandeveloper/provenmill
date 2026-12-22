@@ -4,7 +4,7 @@ import { check } from '../src/check.mjs'
 import { markdown, terminal } from '../src/report.mjs'
 import { makeRepo, write, commitAll, sh, config, SAMPLE, AGE, AGE_TEST } from './helpers.mjs'
 
-const open = { areas: { src: { planted: 6, caught: 6 } } }
+const open = { areas: { src: { planted: 18, caught: 18 } } }
 const judge = (root, options = {}) => check({ root, config: options.config ?? config(), proof: open, base: 'main', seed: 's', floorMs: 2000, ...options })
 const guards = (result, level) => result.findings.filter((f) => f.level === level).map((f) => f.guard)
 const branch = (t, files = SAMPLE) => {
@@ -73,6 +73,18 @@ test('a failed holdout stops the line without telling the agent what was checked
   assert.equal(result.verdict, 'STOP')
   assert.deepEqual(guards(result, 'stop'), ['holdout'])
   assert.equal(JSON.stringify(result.findings).includes('secret-check'), false)
+})
+
+test('a task to improve one folder is not judged on the folders around it', async (t) => {
+  const code = 'export const f = (a, b) => a < b && b < 9\n'
+  const root = branch(t, { ...SAMPLE, 'main.mjs': code, 'util/a.mjs': code, 'util/deep/b.mjs': code })
+  write(root, { 'test/more.mjs': '// more\n' })
+  const judged = async (area) => {
+    const { bugs } = await judge(root, { task: { allow: [], holdout: [], area, testsOnly: true } })
+    return [...new Set(bugs.escaped.map((e) => e.file))]
+  }
+  assert.deepEqual(await judged('.'), ['main.mjs'])
+  assert.deepEqual(await judged('util'), ['util/a.mjs'])
 })
 
 test('a test-writing task is judged by fresh bugs in its area', async (t) => {
