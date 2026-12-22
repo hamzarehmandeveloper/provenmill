@@ -7,16 +7,18 @@
 import { createHash } from 'node:crypto'
 import { extname, basename } from 'node:path'
 
-const C_LIKE = { line: ['//'], block: ['/*', '*/'] }
+// `nothing` is what stands in for a call that was left out. It has to be valid
+// wherever the call was, or a syntax error would pass for a caught bug.
+const C_LIKE = { line: ['//'], block: ['/*', '*/'], nothing: '' }
 const HASH = { line: ['#'] }
 const LANGUAGES = {
-  ...Object.fromEntries(['.js', '.mjs', '.cjs', '.jsx', '.ts', '.tsx', '.mts', '.cts'].map((e) => [e, { ...C_LIKE, js: true }])),
+  ...Object.fromEntries(['.js', '.mjs', '.cjs', '.jsx', '.ts', '.tsx', '.mts', '.cts'].map((e) => [e, { ...C_LIKE, js: true, nothing: 'void 0' }])),
   ...Object.fromEntries(['.go', '.java', '.kt', '.cs', '.swift', '.scala', '.dart', '.c', '.cc', '.cpp', '.h', '.hpp'].map((e) => [e, C_LIKE])),
   '.rs': { ...C_LIKE, lifetimes: true },
-  '.php': { line: ['//', '#'], block: ['/*', '*/'] },
-  '.py': { ...HASH, triple: true, words: true },
-  '.rb': { ...HASH, words: true },
-  '.ex': { ...HASH, triple: true, words: true },
+  '.php': { line: ['//', '#'], block: ['/*', '*/'], nothing: 'null' },
+  '.py': { ...HASH, triple: true, words: true, nothing: 'None' },
+  '.rb': { ...HASH, words: true, nothing: 'nil' },
+  '.ex': { ...HASH, triple: true, words: true, nothing: 'nil' },
 }
 
 const SWAPS = [
@@ -40,6 +42,25 @@ const FLIPS = { true: 'false', false: 'true', True: 'False', False: 'True' }
 const STRING = '\x01'
 const IMPORTS = /^\s*(?:(?:import|from|use|using|package|require)\b|export\s*[*{]|#include|@)/
 const LOGGING = /\b(console|log|logger|logging|print|println|printf|puts|debug|fmt\.Print\w*)\b[\w.]*\s*\(/
+
+// A line that is one call and nothing else. Without a semicolon, leaving out a
+// call in a compiled language could break the build instead of the behaviour.
+function loneCall(text, lang) {
+  const [, indent, call, end] = /^(\s*)(.*?)(;?)\s*$/.exec(text)
+  if (!/^(await\s+)?[A-Za-z_$][\w$.?]*\(.*\)$/.test(call) || /^(if|for|while|switch|catch|return|function|with|not|elif|unless|until|def|fn|func)\b/.test(call)) return null
+  if (lang.nothing === '' && !end) return null
+  let depth = 0
+  for (let i = 0; i < call.length; i++) {
+    if (call[i] === '(') depth++
+    else if (call[i] === ')' && --depth === 0 && i < call.length - 1 && !/^\??\./.test(call.slice(i + 1))) return null
+  }
+  return depth === 0 ? { at: indent.length, length: call.length } : null
+}
+
+const NOTHING = new Set(Object.values(LANGUAGES).map((lang) => lang.nothing))
+const short = (text) => (text.length > 50 ? `${text.slice(0, 49)}…` : text)
+export const describeBug = ({ before, after }) =>
+  (NOTHING.has(after) ? `leaving out \`${short(before.trim())}\`` : `changing \`${before.trim()}\` to \`${after.trim()}\``)
 
 // Blanks out strings and comments, keeping every character's position.
 function mask(code, lang) {
@@ -105,8 +126,8 @@ export function findSites(file, code) {
   const sites = []
   let offset = 0
   masked.split('\n').forEach((text, index) => {
-    const add = (at, before, afters, setting = false) => {
-      for (const after of afters) sites.push({ file, line: index + 1, offset: offset + at, before, after, setting })
+    const add = (at, before, afters, facts) => {
+      for (const after of afters) sites.push({ file, line: index + 1, offset: offset + at, before, after, ...facts })
     }
     if (!IMPORTS.test(text) && !LOGGING.test(text)) {
       for (const [before, afters] of swaps) {
@@ -116,7 +137,9 @@ export function findSites(file, code) {
         }
       }
       for (const m of text.matchAll(/(?<![\w.$])(true|false|True|False)(?![\w$])/g)) add(m.index, m[0], [FLIPS[m[0]]])
-      for (const m of text.matchAll(/(?<![\w.$])\d{1,9}(?![\w.])/g)) add(m.index, m[0], [String(Number(m[0]) + 1)], isSetting(text, m.index, m[0]))
+      for (const m of text.matchAll(/(?<![\w.$])\d{1,9}(?![\w.])/g)) add(m.index, m[0], [String(Number(m[0]) + 1)], isSetting(text, m.index, m[0]) && { setting: true })
+      const call = loneCall(text, lang)
+      if (call) add(call.at, code.substr(offset + call.at, call.length), [lang.nothing], { call: true })
     }
     offset += text.length + 1
   })
@@ -134,11 +157,6 @@ const NOT_OURS = /(^|\/)(\.[^/]+|node_modules|vendor|third_party|dist|build|out|
 const GENERATED = /(^|\.)bench(mark)?\.\w+$|\.min\.|\.d\.[mc]?ts$|\.config\.\w+$|\.gen\.|\.generated\.|\.pb\.go$|_pb2(_grpc)?\.py$|^setup\.py$/
 export const isSource = (file) =>
   extname(file) in LANGUAGES && !isTest(file) && !NOT_OURS.test(file) && !GENERATED.test(basename(file))
-
-export function areaOf(file, depth = 2) {
-  const dirs = file.split('/').slice(0, -1)
-  return dirs.slice(0, depth).join('/') || '.'
-}
 
 // Picks up to n sites: repeatable for a seed, spread across files and then lines.
 export function sample(sites, n, seed) {

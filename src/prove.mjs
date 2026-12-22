@@ -1,16 +1,17 @@
 // Plants bugs one at a time in a scratch copy and runs the tests against each.
 //
-// A catch only means something if the tests were green without the bug, so an
-// untouched copy is tested first and again at the end. If either run is red, the
+// A catch only means something if the tests were green without the bug, so they
+// run on an untouched copy first and again at the end. If either run is red, the
 // environment is at fault and nothing is reported: a full disk or a taken port
 // would otherwise look like a perfect score.
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
-import { addWorktree, filesAt, snapshot, tryGit } from './git.mjs'
+import { addWorktree, churn, readAt, snapshot, treeAt } from './git.mjs'
 import { isMissing, quote, run, tail } from './exec.mjs'
-import { areaOf, findSites, isSource, plant, sample } from './bugs.mjs'
+import { findSites, isSource, isTest, plant, sample } from './bugs.mjs'
 import { matches } from './glob.mjs'
-import { looksGood } from './config.mjs'
+import { holdsUp, looksGood } from './config.mjs'
 
 const DEPENDENCY_DIRS = new Set(['node_modules', '.venv', 'venv', 'vendor', 'deps'])
 
@@ -44,8 +45,7 @@ export async function prepareCopy(root, dir, config, deps = config.prove.deps) {
   return []
 }
 
-function proofCommands(config) {
-  if (config.prove.run) return [config.prove.run]
+function wholeSuite(config) {
   const tests = config.gates.filter((g) => !g.ratchet && /^test\b/.test(g.name))
   return (tests.length ? tests : config.gates.filter((g) => !g.ratchet)).map((g) => g.run)
 }
@@ -58,17 +58,21 @@ export const copyEnv = (dir) => ({
   PYTHONPATH: [dir, join(dir, 'src'), process.env.PYTHONPATH].filter(Boolean).join(process.platform === 'win32' ? ';' : ':'),
 })
 
-export async function plantAndTest({ root, commit, sites, config, jobs = 1, minutes = config.prove.minutes, floorMs = 10_000, more = () => [], onReady, onResult }) {
-  if (!sites.length) return { results: [], partial: false }
-  const commands = proofCommands(config)
-  if (!commands.length) throw new Error('No gate can judge a planted bug. Add a gate called "test" to factory.json.')
+// `follow` sees each result and may answer with more bugs, which go next.
+export async function plantAndTest({ root, commit, sites, config, jobs = config.prove.jobs, minutes = config.prove.minutes, floorMs = 10_000, follow = () => [], onReady, onResult }) {
+  if (!sites.length) return { partial: false }
+  // With {file}, prove.run picks the tests for one file, and may overlook some: a
+  // test that starts the program does not import it. Without {file} it is a suite.
+  const picks = config.prove.run?.includes('{file}')
+  const whole = config.prove.run && !picks ? [config.prove.run] : wholeSuite(config)
+  if (!whole.length) throw new Error('No gate can judge a planted bug. Add a gate called "test" to factory.json.')
 
   const copies = []
   try {
     for (let i = 0; i < Math.min(jobs, sites.length); i++) copies.push(addWorktree(root, commit))
     await Promise.all(copies.map(({ dir }) => prepareCopy(root, dir, config)))
 
-    const test = async (dir, file, timeoutMs) => {
+    const test = async (dir, commands, file, timeoutMs) => {
       for (const command of commands) {
         const result = await run(command.replaceAll('{file}', quote(file)), { cwd: dir, timeoutMs, env: copyEnv(dir) })
         if (isMissing(result)) throw new Error(`Could not run "${command}":\n${tail(result.output)}`)
@@ -76,104 +80,165 @@ export async function plantAndTest({ root, commit, sites, config, jobs = 1, minu
       }
       return { red: false }
     }
-    const control = async (when) => {
+    const control = async (when, dir, commands, file) => {
       const started = performance.now()
-      const result = await test(copies[0].dir, sites[0].file, config.limits.gateMinutes * 60_000)
+      const result = await test(dir, commands, file, config.limits.gateMinutes * 60_000)
       if (result.red) throw new Error(`The tests fail ${when}, so nothing can be concluded.\n${tail(result.output)}`)
       return performance.now() - started
     }
+    // How long the tests take without a bug. What was never green proves nothing by
+    // turning red, so each choice of tests has to pass once, just before it is used.
+    const clean = new Map()
+    const normal = (dir, commands, file) => {
+      const key = commands === whole ? '' : file
+      if (!clean.has(key)) clean.set(key, control('in a clean copy, before any bug was planted', dir, commands, file))
+      return clean.get(key)
+    }
+    let lastCatch = null
+    const notices = async (dir, commands, site) => {
+      const timeoutMs = Math.max(floorMs, (await normal(dir, commands, site.file)) * 4)
+      const path = join(dir, site.file)
+      const original = readFileSync(path, 'utf8')
+      writeFileSync(path, plant(original, site))
+      const { red } = await test(dir, commands, site.file, timeoutMs)
+      writeFileSync(path, original)
+      if (red) lastCatch = { commands, file: site.file }
+      return red
+    }
+    // The first bug to get past the picked tests is tried on the whole suite. If
+    // that notices it, the pick is no good for this file and is not used again.
+    const overlooked = new Map()
+    const isCaught = async (dir, site) => {
+      const { file } = site
+      if (!picks || (overlooked.has(file) && await overlooked.get(file))) return notices(dir, whole, site)
+      if (await notices(dir, [config.prove.run], site)) return true
+      const first = !overlooked.has(file)
+      if (first) overlooked.set(file, notices(dir, whole, site))
+      return (await overlooked.get(file)) && (first || notices(dir, whole, site))
+    }
 
-    const normal = await control('in a clean copy, before any bug was planted')
-    onReady?.({ seconds: normal / 1000, planned: sites.length })
-    const timeoutMs = Math.max(floorMs, normal * 4)
     const deadline = performance.now() + minutes * 60_000
-    const results = []
-    let queue = []
-    let total = 0
-    const add = (next) => { queue = next.map((site) => ({ site, index: total++ })) }
-    const work = () => Promise.all(copies.map(async ({ dir }) => {
-      while (queue.length && performance.now() < deadline) {
-        const { site, index } = queue.shift()
-        const path = join(dir, site.file)
-        const original = readFileSync(path, 'utf8')
-        writeFileSync(path, plant(original, site))
-        const { red } = await test(dir, site.file, timeoutMs)
-        writeFileSync(path, original)
-        results[index] = { site, caught: red }
-        onResult?.(results[index])
+    const queue = [...sites]
+    const running = new Set()
+    const one = await normal(copies[0].dir, picks ? [config.prove.run] : whole, sites[0].file)
+    onReady?.({ seconds: one / 1000, planned: sites.length })
+    const plantOne = async (dir, site) => {
+      const caught = await isCaught(dir, site)
+      queue.unshift(...follow({ site, caught }))
+      onResult?.({ site, caught })
+    }
+    await Promise.all(copies.map(async ({ dir }) => {
+      while (performance.now() < deadline) {
+        const site = queue.shift()
+        if (site) {
+          const job = plantOne(dir, site).finally(() => running.delete(job))
+          running.add(job)
+          await job
+        } else if (running.size) await Promise.race(running) // it may bring more work
+        else return
       }
     }))
-    add(sites)
-    await work()
-    if (!queue.length) {
-      add(more(results))
-      await work()
-    }
-    const done = results.filter(Boolean)
-    if (done.some((r) => r.caught)) await control('in a clean copy, after the bugs were removed')
-    return { results: done, partial: queue.length > 0 }
+    if (lastCatch) await control('in a clean copy, after the bugs were removed', copies[0].dir, lastCatch.commands, lastCatch.file)
+    return { partial: queue.length > 0 }
   } finally {
     for (const copy of copies) copy.remove()
   }
 }
 
-const readAt = (root, commit, file) => tryGit(root, ['show', `${commit}:${file}`])
+const sitesAt = (root, commit, files) => new Map([...readAt(root, commit, files)].map(([file, text]) => [file, findSites(file, text)]))
 
-export const escape = ({ file, line, before, after }) => ({ file, line, before, after })
-
-export async function proveAreas({ root, config, commit = snapshot(root), paths = [], only = null, perArea = config.prove.perArea, seed = commit, ...options }) {
-  const byArea = new Map()
-  for (const file of filesAt(root, commit)) {
-    if (!isSource(file) || (paths.length && !matches(file, paths))) continue
-    const area = areaOf(file, config.prove.depth)
-    if (only && area !== only) continue
-    const { ok, out } = readAt(root, commit, file)
-    if (!ok) continue
-    byArea.set(area, [...(byArea.get(area) ?? []), ...findSites(file, out)])
-  }
-
-  // Settings say little about the tests, so they count only where there is nothing
-  // else. A change that edits one is still checked, by proveChange.
-  for (const [area, sites] of byArea) {
-    const logic = sites.filter((site) => !site.setting)
-    if (logic.length >= config.prove.min) byArea.set(area, logic)
-  }
-
-  // A weak area shows itself in a few bugs. One that looks good gets a longer
-  // round, because a good start may be luck and opening it is a promise.
-  const picks = [...byArea].map(([area, sites]) => [area, sample(sites, Math.max(perArea, config.prove.confirm), seed)])
-  const tally = (results) => {
-    const areas = {}
-    for (const { site, caught } of results) {
-      const name = areaOf(site.file, config.prove.depth)
-      const area = (areas[name] ??= { planted: 0, caught: 0, sites: byArea.get(name).length, escaped: [] })
-      area.planted++
-      if (caught) area.caught++
-      else area.escaped.push(escape(site))
-    }
-    return areas
-  }
-  const more = (results) => {
-    const areas = tally(results)
-    return inTurn(picks.filter(([area]) => areas[area] && looksGood(areas[area], config)).map(([, sites]) => sites.slice(perArea)))
-  }
-  const { results, partial } = await plantAndTest({ root, commit, sites: inTurn(picks.map(([, sites]) => sites.slice(0, perArea))), more, config, ...options })
-  return { areas: tally(results), partial }
+// Settings say little about the tests, so they count only in a file that holds
+// nothing else. A change that edits one is still checked.
+const countable = (sites) => {
+  const logic = sites.filter((site) => !site.setting)
+  return logic.length ? logic : sites
 }
 
-// One bug per area in turn, so running out of time still covers every area.
-const inTurn = (queues) => {
-  const longest = Math.max(0, ...queues.map((queue) => queue.length))
-  return Array.from({ length: longest }, (_, i) => queues.flatMap((queue) => queue[i] ?? [])).flat()
+const keyOf = ({ file, offset, after }) => `${file}|${offset}|${after}`
+
+// Plants a few bugs in each file. A weak file shows itself at once. One that looks
+// good gets a longer round, because a good start may be luck and opening a file is
+// a promise. `first` holds places that must be tried whatever the files turn up.
+async function measure({ root, commit, config, places, names, first = [], seed = commit, ...options }) {
+  const { perFile, confirm } = config.prove
+  const plans = new Map()
+  for (const file of names) {
+    const sites = countable(places.get(file) ?? [])
+    if (sites.length) plans.set(file, { sites: sites.length, order: sample(sites, Math.max(perFile, confirm), seed), followed: false })
+  }
+
+  const outcome = new Map()
+  const planned = new Set()
+  const unplanned = (sites) => sites.filter((site) => !planned.has(keyOf(site)) && planned.add(keyOf(site)))
+  const tally = (sites) => {
+    const done = sites.filter((site) => outcome.has(keyOf(site)))
+    const escaped = done.filter((site) => !outcome.get(keyOf(site)))
+    return { planted: done.length, caught: done.length - escaped.length, escaped: escaped.map(({ file, line, before, after }) => ({ file, line, before, after })) }
+  }
+  const follow = ({ site, caught }) => {
+    outcome.set(keyOf(site), caught)
+    const plan = plans.get(site.file)
+    if (!plan || plan.followed) return []
+    const look = plan.order.slice(0, perFile)
+    const seen = tally(look)
+    if (seen.planted < look.length) return []
+    plan.followed = true
+    return looksGood(seen, config) ? unplanned(plan.order) : []
+  }
+
+  const sites = unplanned([...first, ...[...plans.values()].flatMap(({ order }) => order.slice(0, perFile))])
+  const { partial } = await plantAndTest({ root, commit, sites, config, follow, ...options })
+  return {
+    first: { ...tally(first), partial: tally(first).planted < first.length },
+    files: Object.fromEntries([...plans].map(([file, { order, sites }]) => [file, { ...tally(order), sites }])),
+    partial,
+  }
 }
 
-// The same test, aimed only at the lines a change added.
-export async function proveChange({ root, config, commit, changes, seed = commit, ...options }) {
-  const sites = changes.filter(({ file, added }) => added.length && isSource(file)).flatMap(({ file, added }) => {
-    const lines = new Set(added.map((a) => a.line))
-    return findSites(file, readAt(root, commit, file).out).filter((site) => lines.has(site.line))
+// A score holds for the exact version of the file it was measured on.
+export const stillProven = (entry, version, config) => Boolean(version) && entry?.version === version && holdsUp(entry, config)
+
+// Measures files, those that change most often first, and skips what is known: a
+// file that held up and has not changed, or a weak one when no test changed either.
+export async function proveFiles({ root, config, commit = snapshot(root), paths = [], proof = null, ...options }) {
+  const tree = treeAt(root, commit)
+  const tests = createHash('sha256').update([...tree].filter(([file]) => isTest(file)).join('\n')).digest('hex').slice(0, 16)
+  const places = sitesAt(root, commit, [...tree.keys()].filter((file) => isSource(file) && (!paths.length || matches(file, paths))))
+  const names = [...places.keys()].filter((file) => places.get(file).length)
+  const known = (file) => {
+    const entry = proof?.files?.[file]
+    return stillProven(entry, tree.get(file), config) || (entry?.version === tree.get(file) && entry?.tests === tests)
+  }
+  const often = churn(root)
+  const due = names.filter((file) => paths.length || !known(file)).sort((a, b) => (often.get(b) ?? 0) - (often.get(a) ?? 0) || (a < b ? -1 : 1))
+
+  const { files, partial } = await measure({ root, commit, config, places, names: due, ...options })
+  const look = (file) => Math.min(config.prove.perFile, files[file].sites)
+  const finished = due.filter((file) => files[file].planted >= look(file))
+  return {
+    files: Object.fromEntries(finished.map((file) => [file, { version: tree.get(file), tests, ...files[file] }])),
+    kept: Object.fromEntries(names.filter((file) => !due.includes(file)).map((file) => [file, proof.files[file]])),
+    left: due.filter((file) => !finished.includes(file)),
+    partial,
+  }
+}
+
+// Judges a change: bugs in the lines it added, and in every source file it touches
+// that has not been proven in the version the change started from.
+export async function proveChange({ root, config, commit, from, changes, proof = null, file: wanted = null, ...options }) {
+  const before = treeAt(root, from)
+  const touched = changes.filter(({ file, status }) => status !== 'D' && isSource(file))
+  const names = touched.map(({ file }) => file).filter((file) => !stillProven(proof?.files?.[file], before.get(file), config))
+  const measured = [...new Set([...names, ...(wanted ? [wanted] : [])])]
+  const places = sitesAt(root, commit, [...new Set([...touched.map(({ file }) => file), ...measured])])
+  const added = touched.flatMap(({ file, added }) => {
+    const lines = new Set(added.map(({ line }) => line))
+    return (places.get(file) ?? []).filter(({ line }) => lines.has(line))
   })
-  const { results, partial } = await plantAndTest({ root, commit, sites: sample(sites, config.prove.perChange, seed), config, ...options })
-  const escaped = results.filter((r) => !r.caught).map((r) => escape(r.site))
-  return { planted: results.length, caught: results.length - escaped.length, escaped, partial }
+  const result = await measure({ root, commit, config, places, names: measured, first: sample(added, config.prove.perChange, commit), ...options })
+  const blank = touched.filter(({ file, added }) => names.includes(file) && !result.files[file] && added.some(({ text }) => CALLS.test(text))).map(({ file }) => file)
+  return { ...result, blank }
 }
+
+// Something happens on this line, as opposed to a type, a constant or an export.
+const CALLS = /^(?!\s*(import|export\s*[*{]|from|use|using|\/\/|#|\*)).*[\w$]\(/

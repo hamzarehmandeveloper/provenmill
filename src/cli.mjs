@@ -4,29 +4,30 @@ import { basename, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { STACKS, install, scaffold } from './install.mjs'
 import { VERSION } from './version.mjs'
-import { baseRefs, findRoot, git, tryGit } from './git.mjs'
+import { baseRefs, findRoot, git, snapshot, treeAt, tryGit } from './git.mjs'
 import { check } from './check.mjs'
-import { isOpen, looksGood, loadConfig, loadProof } from './config.mjs'
+import { holdsUp, loadConfig, loadProof } from './config.mjs'
 import { readLedger, runTask, taskStates } from './run.mjs'
-import { markdown, paint, seconds, terminal, waitNote } from './report.mjs'
-import { proveAreas } from './prove.mjs'
+import { amount, markdown, paint, seconds, terminal, waitNote } from './report.mjs'
+import { proveFiles } from './prove.mjs'
 import { run, tail } from './exec.mjs'
 import { slug, taskFromIssue, tasksFromProof } from './tasks.mjs'
+import { describeBug } from './bugs.mjs'
 
 const HELP = `provenmill ${VERSION}: a software factory that proves its own checks
 
   init                  install into this project (existing code is fine)
   new <folder>          start a project with the factory already in it
-  prove [path...]       plant bugs, see which ones your tests catch, map the repo
+  prove [path...]       plant bugs and see which ones your tests catch, file by file
   check                 judge the current change: PASS, REVIEW or STOP
   task add "<title>"    write a task           task from-proof    tasks from escaped bugs
   task import <issue>   copy a GitHub issue    task list          what is queued
   run [task]            let an agent do the next task, or the one you name
-  status                areas, queue, and what it has cost so far
+  status                which files are open, the queue, and the cost so far
 
   init    --test <cmd> --lint <cmd> --types <cmd> --setup <cmd>  --ci  --no-ci  --dry-run
   new     --stack ${STACKS.join('|') || 'node|python'}
-  prove   --jobs <n>  --per-area <n>  --minutes <n>
+  prove   --jobs <n>  --per-file <n>  --minutes <n>
   check   --base <ref>  --json
   run     --all  --pr  --agent <claude|codex|command>
 
@@ -39,7 +40,7 @@ const flag = { type: 'boolean' }
 const OPTIONS = {
   init: { test: text, lint: text, types: text, setup: text, ci: flag, 'no-ci': flag, 'dry-run': flag },
   new: { stack: text },
-  prove: { jobs: text, 'per-area': text, minutes: text },
+  prove: { jobs: text, 'per-file': text, minutes: text },
   check: { base: text, json: flag, ci: flag, rules: text },
   task: {},
   run: { all: flag, pr: flag, agent: text },
@@ -84,8 +85,8 @@ const commands = {
     git(target, ['init', '-q', '-b', 'main'])
     process.chdir(target)
     await install(target, { ci: true })
-    const { areas } = await proveAreas({ root: target, config: loadConfig(target) })
-    saveProof(target, areas, { replaceAll: true })
+    const { files } = await proveFiles({ root: target, config: loadConfig(target) })
+    saveProof(target, files)
     git(target, ['add', '-A'])
     const saved = tryGit(target, ['commit', '-q', '-m', 'Start with a proven factory'])
     say('', `  ${basename(target)} is ready.`, '', `    cd ${/\s/.test(folder) ? JSON.stringify(folder) : folder}`, `    node .factory/mill.mjs task add "Your first feature"`, '    node .factory/mill.mjs run', '')
@@ -95,11 +96,13 @@ const commands = {
   async prove(options, paths) {
     const root = findRoot(process.cwd())
     const config = loadConfig(root)
+    const jobs = count(options.jobs, 'jobs') ?? config.prove.jobs
+    const perFile = count(options['per-file'], 'per-file') ?? config.prove.perFile
     let done = 0
     step('testing a clean copy first')
-    const jobs = count(options.jobs, 'jobs') ?? 1
-    const { areas, partial } = await proveAreas({
-      root, config, paths: paths.map((p) => p.replace(/\/$/, '')), jobs, perArea: count(options['per-area'], 'per-area') ?? config.prove.perArea,
+    const { files, kept, left } = await proveFiles({
+      root, config: { ...config, prove: { ...config.prove, perFile } }, jobs, proof: loadProof(root),
+      paths: paths.map((p) => p.replace(/^\.\//, '').replace(/\/$/, '')).filter((p) => p && p !== '.'),
       minutes: count(options.minutes, 'minutes') ?? config.prove.minutes,
       onReady: (facts) => {
         const note = waitNote({ ...facts, jobs })
@@ -108,21 +111,26 @@ const commands = {
       onResult: ({ site, caught }) => step(`${++done} planted, last ${caught ? 'caught' : 'escaped'}: ${site.file}:${site.line}`),
     })
     stepDone()
-    if (!Object.keys(areas).length) return say('', '  Found no code to plant bugs in.', '')
-    saveProof(root, areas, { replaceAll: !paths.length && !partial })
-    printAreas(areas, config)
-    const all = Object.values(areas)
-    const total = (key) => all.reduce((sum, a) => sum + a[key], 0)
-    say('', `  ${total('caught')} of ${total('planted')} planted bugs were caught.${partial ? ' Time ran out before planting them all; raise --minutes or name a path.' : ''}`)
-    if (!total('caught')) say(`  ${paint('yellow', '●')} None at all. Either nothing here is tested, or the tests load this code from another place,`, '    such as an installed copy. If so, set "prove": { "deps": "install" } and a "setup" command.')
-    const escaped = all.flatMap((a) => a.escaped)
+    if (!Object.keys({ ...files, ...kept }).length && !left.length) return say('', '  Found no code to plant bugs in.', '')
+    saveProof(root, files)
+    if (!Object.keys(files).length && !left.length) {
+      printFiles(kept, config)
+      return say('', '  Nothing changed since these were measured. Name a file or folder to measure it again.', '')
+    }
+    printFiles(files, config)
+    const all = Object.values(files)
+    const total = (key) => all.reduce((sum, entry) => sum + entry[key], 0)
+    say('', `  ${total('caught')} of ${total('planted')} planted bugs were caught.${Object.keys(kept).length ? ` Skipped ${amount(Object.keys(kept).length)} unchanged since last time.` : ''}`)
+    if (left.length) say(`  ${paint('yellow', '●')} Time ran out with ${amount(left.length)} to go. Run it again to carry on, or name the folder you care about.`)
+    if (total('planted') && !total('caught')) say(`  ${paint('yellow', '●')} None at all. Either nothing here is tested, or the tests load this code from another place,`, '    such as an installed copy. If so, set "prove": { "deps": "install" } and a "setup" command.')
+    const escaped = all.flatMap((entry) => entry.escaped)
     if (escaped.length) {
       say('', '  Bugs your tests let through:')
-      for (const e of escaped.slice(0, 10)) say(`    ${e.file}:${e.line}  ${paint('dim', `${e.before.trim()} → ${e.after.trim()}`)}`)
+      for (const e of escaped.slice(0, 10)) say(`    ${e.file}:${e.line}  ${paint('dim', describeBug(e).replaceAll('`', ''))}`)
       if (escaped.length > 10) say(`    and ${escaped.length - 10} more in .factory/proof.json`)
-      say('', `  Next:  ${self()} task from-proof`, '         Turns these into test-writing tasks an agent can do safely.')
+      if (all.some((entry) => !holdsUp(entry, config))) say('', `  Next:  ${self()} task from-proof`, '         Turns the weakest files into test-writing tasks an agent can do safely.')
     }
-    say('', '  Commit .factory/proof.json so that CI and your team use this map.', '')
+    say('', '  Commit .factory/proof.json, so that CI and your team need not measure again.', '')
   },
 
   async check(options) {
@@ -162,9 +170,15 @@ const commands = {
     } else if (action === 'from-proof') {
       const proof = loadProof(root)
       if (!proof) throw new Usage(`Nothing is proven yet. Run "${self()} prove" first.`)
-      const tasks = tasksFromProof(proof)
-      if (!tasks.length) return say('  No bugs escaped, so there is nothing to write.')
-      for (const task of tasks) save(task.id, task.text)
+      const tasks = tasksFromProof(proof, config)
+      if (!tasks.length) return say('  Every file that was measured holds up, so there is nothing to write.')
+      // A file can need a second round, and a finished task keeps its name.
+      const finished = new Map(taskStates(root, config).map(({ id, state }) => [id, state === 'merged' || state === 'rejected']))
+      for (const task of tasks) {
+        let id = task.id
+        for (let round = 2; finished.get(id); round++) id = `${task.id}-${round}`
+        save(id, task.text)
+      }
     } else if (action === 'import' && /^\d+$/.test(rest[0] ?? '')) {
       // A copy, made by a person: later edits to the issue cannot reach an agent.
       const issue = await run(`gh issue view ${rest[0]} --json title,body`, { cwd: root, timeoutMs: 60_000, keepTokens: true })
@@ -199,9 +213,12 @@ const commands = {
   async status() {
     const root = findRoot(process.cwd())
     const config = loadConfig(root)
-    const proof = loadProof(root)
-    if (proof) printAreas(proof.areas, config)
-    else say('', `  Nothing is proven yet, so every area is guarded. Run: ${self()} prove`)
+    const now = treeAt(root, snapshot(root))
+    const entries = Object.entries(loadProof(root)?.files ?? {})
+    const current = entries.filter(([file, entry]) => now.get(file) === entry.version)
+    if (current.length) printFiles(Object.fromEntries(current), config)
+    else say('', `  Nothing is measured yet. A check measures the files a change touches. To see them all: ${self()} prove`)
+    if (current.length < entries.length) say(`  ${amount(entries.length - current.length)} changed since being measured, so the score no longer counts.`)
     say(`  ${paint('red', 'closed')}   ${config.closed.join('  ')}`)
     printQueue(root, config)
     const ledger = readLedger(root)
@@ -211,26 +228,35 @@ const commands = {
       const usd = runs.reduce((sum, r) => sum + (r.usd ?? 0), 0)
       const first = runs.filter((r) => r.attempts === 1 && r.verdict === 'PASS').length
       const unknown = runs.filter((r) => r.usd == null).length
-      say(`  ${runs.length} runs, ${first} passed first time, ${merged} merged. $${usd.toFixed(2)} spent${merged ? `, $${(usd / merged).toFixed(2)} per merged change` : ''}${unknown ? ` (${unknown} runs did not report a cost)` : ''}.`, '')
+      say(`  ${runs.length} ${runs.length === 1 ? 'run' : 'runs'}, ${first} passed first time, ${merged} merged. $${usd.toFixed(2)} spent${merged ? `, $${(usd / merged).toFixed(2)} per merged change` : ''}${unknown ? ` (${unknown} runs did not report a cost)` : ''}.`, '')
     }
   },
 }
 
-function saveProof(root, areas, { replaceAll }) {
-  const today = new Date().toISOString().slice(0, 10)
-  const fresh = Object.fromEntries(Object.entries(areas).map(([name, area]) => [name, { ...area, on: today }]))
-  const merged = replaceAll ? fresh : { ...loadProof(root)?.areas, ...fresh }
-  writeFileSync(join(root, '.factory/proof.json'), `${JSON.stringify({ areas: Object.fromEntries(Object.entries(merged).sort()) }, null, 2)}\n`)
+// Keeps earlier scores only for files that are still what they were.
+function saveProof(root, files) {
+  const now = treeAt(root, snapshot(root))
+  const earlier = Object.entries(loadProof(root)?.files ?? {}).filter(([file, entry]) => now.get(file) === entry.version)
+  const on = new Date().toISOString().slice(0, 10)
+  const fresh = Object.entries(files).map(([file, entry]) => [file, { ...entry, on }])
+  const merged = [...new Map([...earlier, ...fresh])].sort(([a], [b]) => (a < b ? -1 : 1))
+  writeFileSync(join(root, '.factory/proof.json'), `${JSON.stringify({ files: Object.fromEntries(merged) }, null, 2)}\n`)
 }
 
-function printAreas(areas, config) {
-  const width = Math.max(4, ...Object.keys(areas).map((name) => name.length))
+function printFiles(files, config, most = 20) {
+  const share = ({ caught, planted }) => caught / planted
+  const rows = Object.entries(files).sort(([, a], [, b]) => share(b) - share(a))
+  const open = rows.filter(([, entry]) => holdsUp(entry, config))
+  const guarded = rows.filter(([, entry]) => !holdsUp(entry, config))
+  // On a long list the weakest files matter most.
+  const shown = [...open.slice(0, Math.max(5, most - guarded.length)), ...guarded.slice(-most)]
+  const width = Math.max(4, ...shown.map(([name]) => name.length))
   say('')
-  for (const [name, area] of Object.entries(areas).sort(([, a], [, b]) => b.caught / b.planted - a.caught / a.planted)) {
-    const open = isOpen(area, config)
-    const few = !open && (area.planted < config.prove.min || looksGood(area, config)) ? paint('dim', '  too few to judge') : ''
-    say(`  ${paint(open ? 'green' : 'yellow', open ? 'open   ' : 'guarded')}  ${name.padEnd(width)}  ${area.caught} of ${area.planted} caught${few}`)
+  for (const [name, entry] of shown) {
+    const good = holdsUp(entry, config)
+    say(`  ${paint(good ? 'green' : 'yellow', good ? 'open   ' : 'guarded')}  ${name.padEnd(width)}  ${entry.caught} of ${entry.planted} caught`)
   }
+  if (shown.length < rows.length) say('', `  ${rows.length} files: ${open.length} open, ${guarded.length} guarded. The weakest are shown.`)
 }
 
 function printQueue(root, config) {
@@ -252,6 +278,7 @@ async function main([name, ...args]) {
 
 process.on('SIGINT', () => process.exit(130))
 process.on('SIGTERM', () => process.exit(143))
+process.on('SIGHUP', () => process.exit(129)) // the terminal was closed
 main(process.argv.slice(2)).catch((error) => {
   stepDone()
   console.error(`\n${process.env.PROVENMILL_DEBUG ? error.stack : error.message}\n`)

@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { parseTask, slug, taskFromIssue, tasksFromProof } from '../src/tasks.mjs'
+import { config } from './helpers.mjs'
 
 const text = `---
 title: Add paging
@@ -47,28 +48,17 @@ test('a misspelled header key is an error, not a silent no-op', () => {
   assert.throws(() => parseTask('x', '---\nalow: src\n---\nhi'), /alow/)
 })
 
-test('escaped bugs become test-writing tasks, worst area first', () => {
-  const escape = { file: 'src/a.js', line: 3, before: ' < ', after: ' <= ' }
-  const proof = { areas: {
-    good: { planted: 6, caught: 6, escaped: [] },
-    lib: { planted: 6, caught: 4, escaped: [escape, escape] },
-    src: { planted: 6, caught: 0, escaped: [escape] },
-  } }
-  const tasks = tasksFromProof(proof)
-  assert.deepEqual(tasks.map((t) => t.id), ['prove-src', 'prove-lib'])
-  const parsed = parseTask(tasks[0].id, tasks[0].text)
-  assert.equal(parsed.area, 'src')
-  assert.equal(parsed.testsOnly, true)
-  assert.match(parsed.brief, /src\/a\.js:3/)
-})
+const WEAK = (sites, extra = {}) => ({ planted: 6, caught: 1, sites, escaped: [{ line: 3, before: ' < ', after: ' <= ' }], ...extra })
 
-test('a task about files in the main folder says so in words', () => {
-  const escaped = [{ file: 'a.js', line: 1, before: ' < ', after: ' <= ' }]
-  const [{ id, text: file }] = tasksFromProof({ areas: { '.': { planted: 6, caught: 5, escaped } } })
-  const task = parseTask(id, file)
-  assert.equal(task.title, 'Catch the bugs that escaped in the main folder')
-  assert.equal(task.area, '.')
-  assert.doesNotMatch(task.brief, /`\.`/)
+test('weak files become test-writing tasks, those with the most room for bugs first', () => {
+  const files = { 'src/small.js': WEAK(9), 'src/big.js': WEAK(90), 'src/good.js': WEAK(90, { planted: 18, caught: 17 }) }
+  const tasks = tasksFromProof({ files }, config())
+  assert.deepEqual(tasks.map((t) => t.id), ['prove-src-big-js', 'prove-src-small-js'])
+  const task = parseTask(tasks[0].id, tasks[0].text)
+  assert.deepEqual([task.title, task.file, task.testsOnly], ['Catch the bugs that escaped in src/big.js', 'src/big.js', true])
+  assert.match(task.brief, /line 3: changing `<` to `<=`/)
+  const many = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`src/${i}.js`, WEAK(i + 1)]))
+  assert.equal(tasksFromProof({ files: many }, config()).length, 5)
 })
 
 test('a long title becomes a short, tidy branch name', () => {

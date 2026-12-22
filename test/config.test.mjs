@@ -1,9 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { parseConfig, zoneOf } from '../src/config.mjs'
+import { holdsUp, parseConfig, zoneOf } from '../src/config.mjs'
 
 const minimal = { gates: [{ name: 'test', run: 'npm test' }] }
-const proof = (planted, caught, sites = 200) => ({ areas: { src: { planted, caught, sites } } })
 
 test('fills in defaults so a config can be tiny', () => {
   const c = parseConfig(minimal)
@@ -43,38 +42,39 @@ test('a rule must catch its own bad example and leave its good one alone', () =>
   assert.throws(() => parseConfig({ ...minimal, rules: [{ ...rule, good: 'x: any' }] }), /no-any.*good/)
 })
 
-test('an area opens only with enough bugs and a high enough catch rate', () => {
+test('a file opens only over a long enough round, or once it is full', () => {
   const c = parseConfig(minimal)
-  assert.equal(zoneOf('src/a.js', c, proof(18, 15)), 'open')
-  assert.equal(zoneOf('src/a.js', c, proof(18, 14)), 'guarded')
-  assert.equal(zoneOf('src/a.js', c, proof(20, 16)), 'open') // exactly 80%
-  assert.equal(zoneOf('src/a.js', c, proof(4, 4)), 'guarded')
-  assert.equal(zoneOf('src/a.js', c, null), 'guarded')
+  const opens = (planted, caught, sites = 200) => holdsUp({ planted, caught, sites }, c)
+  assert.equal(opens(18, 15), true)
+  assert.equal(opens(18, 14), false)
+  assert.equal(opens(20, 16), true) // exactly 80%
+  assert.equal(opens(6, 6), false) // six catches can be luck
+  assert.equal(opens(17, 17), false)
+  assert.equal(opens(6, 6, 6), true)
+  assert.equal(opens(1, 1, 1), true)
+  assert.equal(opens(0, 0, 0), false)
+  assert.equal(holdsUp({ planted: 6, caught: 6 }, c), false)
+  assert.equal(holdsUp(undefined, c), false)
 })
 
-test('a few lucky catches do not open an area that has room for more bugs', () => {
-  const c = parseConfig(minimal)
-  assert.equal(zoneOf('src/a.js', c, proof(6, 6)), 'guarded')
-  assert.equal(zoneOf('src/a.js', c, proof(17, 17)), 'guarded')
-  assert.equal(zoneOf('src/a.js', c, proof(5, 5, 5)), 'open')
-  assert.equal(zoneOf('src/a.js', c, proof(4, 4, 4)), 'guarded')
-  assert.equal(zoneOf('src/a.js', c, { areas: { src: { planted: 6, caught: 6 } } }), 'guarded')
-})
-
-test('closed beats any amount of proof', () => {
+test('knows what kind of file it is looking at', () => {
   const c = parseConfig({ ...minimal, closed: ['src/billing'] })
-  assert.equal(zoneOf('src/billing/a.js', c, { areas: { 'src/billing': { planted: 50, caught: 50 } } }), 'closed')
+  assert.equal(zoneOf('src/a.js', c), 'source')
+  assert.equal(zoneOf('src/billing/a.js', c), 'closed')
+  assert.equal(zoneOf('test/a.test.js', c), 'open')
+  assert.equal(zoneOf('README.md', c), 'open')
+  assert.equal(zoneOf('deploy.yml', c), 'guarded')
 })
 
 test('the factory itself is always closed, even if the config forgets it', () => {
   const c = parseConfig({ ...minimal, closed: [] })
-  assert.equal(zoneOf('.factory/factory.json', c, null), 'closed')
-  assert.equal(zoneOf('.github/workflows/ci.yml', c, null), 'closed')
+  assert.equal(zoneOf('.factory/factory.json', c), 'closed')
+  assert.equal(zoneOf('.github/workflows/ci.yml', c), 'closed')
 })
 
 test('docs and tests are open; config files are guarded', () => {
   const c = parseConfig(minimal)
-  assert.equal(zoneOf('docs/a.md', c, null), 'open')
-  assert.equal(zoneOf('src/a.test.js', c, null), 'open')
-  assert.equal(zoneOf('package.json', c, null), 'guarded')
+  assert.equal(zoneOf('docs/a.md', c), 'open')
+  assert.equal(zoneOf('src/a.test.js', c), 'open')
+  assert.equal(zoneOf('package.json', c), 'guarded')
 })

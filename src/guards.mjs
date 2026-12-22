@@ -22,7 +22,8 @@ const asserts = (lines) => lines.filter((text) => ASSERTION.test(text) && !IMPOR
 
 // changes: [{ file, status, added: [{ line, text }], removed: [text] }]
 // task: set only when an agent made the change; { allow, testsOnly }
-export function guard(changes, { config, proof, task = null }) {
+// Source files are left to check(), which finds out what their tests can catch.
+export function guard(changes, { config, task = null }) {
   const findings = []
   const add = (level, guardName, where, message) => findings.push({ level, guard: guardName, where, message })
 
@@ -42,11 +43,12 @@ export function guard(changes, { config, proof, task = null }) {
     }
 
     const named = Boolean(task?.allow?.length) && matches(file, task.allow)
-    const zone = zoneOf(file, config, proof)
+    const zone = zoneOf(file, config)
     if (task?.testsOnly && !isTest(file)) add('stop', 'scope', file, 'This task may only add or change tests.')
     else if (task?.allow?.length && !named) add('stop', 'scope', file, `Outside the files this task allows (${task.allow.join(', ')}).`)
-    else if (zone === 'closed') add(task && !named ? 'stop' : 'review', 'zone', file, 'Closed area: a person makes changes here.')
-    else if (zone === 'guarded') add('review', 'zone', file, 'Guarded area: nothing yet shows the tests would catch a mistake here.')
+    else if (zone === 'closed') add(task && !named ? 'stop' : 'review', 'zone', file, 'Closed: a person makes changes here.')
+    else if (zone === 'guarded') add('review', 'zone', file, 'No bug can be planted in this kind of file, so nothing shows a mistake here would be caught.')
+    else if (zone === 'source' && status === 'D') add('review', 'zone', file, 'This file was deleted. Green tests cannot show that nothing needed it.')
   }
 
   const counted = changes.filter(({ file }) => !LOCKFILE.test(file))

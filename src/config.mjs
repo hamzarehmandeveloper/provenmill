@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { matches } from './glob.mjs'
-import { areaOf, isSource, isTest } from './bugs.mjs'
+import { isSource, isTest } from './bugs.mjs'
 
 export const DEFAULTS = {
   base: null, // branch that work is compared to and started from; null = detect
@@ -17,9 +17,10 @@ export const DEFAULTS = {
     gateMinutes: 15,
   },
   prove: {
-    open: 0.8, min: 5, // share caught, and the fewest bugs that say anything
-    perArea: 6, confirm: 18, // a first look, then how many it takes to open
-    perChange: 8, minutes: 10, depth: 2,
+    open: 0.8, // share of the planted bugs the tests must catch
+    perFile: 6, confirm: 18, // a first look at a file, then how many it takes to open it
+    perChange: 8, minutes: 10,
+    jobs: 1, // copies tested at once; more only if tests share no port or database
     run: null, // faster stand-in for the test gates; {file} is the changed file
     deps: 'link', // "link" shares installed dependencies, "install" runs setup
   },
@@ -81,19 +82,19 @@ export function loadProof(root) {
   return existsSync(file) ? readJson(file) : null
 }
 
-export const looksGood = ({ planted, caught }, { prove }) => planted >= prove.min && caught / planted >= prove.open
+export const looksGood = ({ planted, caught }, { prove }) => planted > 0 && caught / planted >= prove.open
 
-// Six bugs can all be caught by luck. An area opens after a longer round, or
-// once every bug its code has room for has been planted.
-export const isOpen = (area, config) =>
-  Boolean(area) && looksGood(area, config) && area.planted >= Math.min(config.prove.confirm, area.sites ?? Infinity)
+// Six bugs can all be caught by luck. A file opens after a longer round, or once
+// every bug it has room for has been planted.
+export const holdsUp = (entry, config) =>
+  Boolean(entry) && looksGood(entry, config) && entry.planted >= Math.min(config.prove.confirm, entry.sites ?? Infinity)
 
-// open: agents may work here, and the tests have shown they would notice.
-// guarded: nobody has shown that yet, so a person reviews.
 // closed: a person decides, whatever the tests say.
-export function zoneOf(file, config, proof) {
+// open: tests and documents, where a mistake cannot reach a user by itself.
+// source: open once its tests are seen to catch bugs, guarded until then.
+// guarded: nothing can be planted here, so a person reviews.
+export function zoneOf(file, config) {
   if (matches(file, [...ALWAYS_CLOSED, ...config.closed])) return 'closed'
   if (isTest(file) || /\.(md|mdx|txt|rst)$/.test(file)) return 'open'
-  if (!isSource(file)) return 'guarded'
-  return isOpen(proof?.areas?.[areaOf(file, config.prove.depth)], config) ? 'open' : 'guarded'
+  return isSource(file) ? 'source' : 'guarded'
 }
