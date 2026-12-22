@@ -106,7 +106,7 @@ As of version 0.1.0:
 | Large or old codebases | Not tried yet |
 | GitHub Actions workflow | Its script is tested locally, including against a pull request that tampers with the rules. Not run on GitHub yet |
 | Linux | Tested on Node 20, 22 and 26 |
-| macOS | Not run yet |
+| macOS | The test suite passes on Node 24 |
 | Windows | Not run yet, and some commands assume a Unix shell. Use WSL |
 
 If you try one of the untested ones, a report is very welcome, good or bad.
