@@ -87,5 +87,23 @@ test('node: browser tests need their browsers installed, with the version the pr
 })
 
 test('an unknown project reports nothing instead of guessing', (t) => {
-  assert.deepEqual(project(t, { 'notes.txt': '' }), { stacks: [], gates: [], setup: null, browsers: [], workspaces: false })
+  assert.deepEqual(project(t, { 'notes.txt': '' }), { stacks: [], gates: [], quick: null, setup: null, browsers: [], workspaces: false })
+})
+
+test('knows how to run only the tests that matter for one file', (t) => {
+  const node = (test, extra = {}) => project(t, { 'package.json': { scripts: { test }, devDependencies: { vitest: '5', jest: '30' } }, ...extra }).quick
+  const vitest = 'vitest related --run --bail=1 --passWithNoTests {file}'
+  assert.equal(node('vitest'), `npx ${vitest}`)
+  assert.equal(node('vitest run'), `npx ${vitest}`)
+  assert.equal(node('vitest run --config unit.config.ts', { 'pnpm-lock.yaml': '' }), 'pnpm exec vitest related --config unit.config.ts --run --bail=1 --passWithNoTests {file}')
+  assert.equal(node('jest'), 'npx jest --bail --passWithNoTests --findRelatedTests {file}')
+  assert.equal(node('NODE_OPTIONS=--experimental-vm-modules jest -c jest.unit.js'), 'NODE_OPTIONS=--experimental-vm-modules npx jest -c jest.unit.js --bail --passWithNoTests --findRelatedTests {file}')
+  // Anything this does not fully understand is left alone.
+  for (const script of ['jest && node check.js', 'vitest run --coverage', 'jest src/unit', 'node --test', 'npm run jest']) assert.equal(node(script), null, script)
+  assert.equal(project(t, { 'web/package.json': { scripts: { test: 'vitest run' }, devDependencies: { vitest: '5' } } }).quick, null)
+})
+
+test('python: a suite that judges bugs may stop at the first failure', (t) => {
+  assert.equal(project(t, { 'pyproject.toml': '[tool.pytest.ini_options]\n', 'uv.lock': '' }).quick, 'uv run pytest -q -x')
+  assert.equal(project(t, { 'pyproject.toml': '', 'tests/test_a.py': '' }).quick, null)
 })

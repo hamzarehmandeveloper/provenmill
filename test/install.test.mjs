@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { chmodSync, existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
@@ -122,10 +122,10 @@ test('prove, task and status work together', (t) => {
   assert.match(proved.out, /lib\/loose\.mjs:\d/)
   assert.match(proved.out, /[Cc]ommit \.factory\/proof\.json/)
   assert.equal(mill(root, 'task', 'from-proof').code, 0)
-  assert.equal(existsSync(join(root, '.factory/tasks/prove-lib.md')), true)
+  assert.equal(existsSync(join(root, '.factory/tasks/prove-lib-loose-mjs.md')), true)
   assert.equal(mill(root, 'task', 'add', 'Add a coupon field').code, 0)
   const status = mill(root, 'status').out
-  assert.match(status, /prove-lib\s+todo/)
+  assert.match(status, /prove-lib-loose-mjs\s+todo/)
   assert.match(status, /add-a-coupon-field\s+todo/)
 })
 
@@ -153,20 +153,21 @@ test('only workspaces get a fresh install for every scratch copy', (t) => {
 test('proving one path keeps what is known about the others', (t) => {
   const root = makeRepo(t, PROJECT)
   mill(root, 'init')
-  mill(root, 'prove', '--per-area', '1')
-  mill(root, 'prove', 'src', '--per-area', '1')
-  assert.deepEqual(Object.keys(JSON.parse(read(root, '.factory/proof.json')).areas).sort(), ['lib', 'src'])
+  mill(root, 'prove', '--per-file', '1')
+  mill(root, 'prove', './src/', '--per-file', '1')
+  assert.deepEqual(Object.keys(JSON.parse(read(root, '.factory/proof.json')).files).sort(), ['lib/loose.mjs', 'src/age.mjs'])
+  assert.match(mill(root, 'prove', '.', '--per-file', '1').out, /Nothing changed since/)
 })
 
 for (const stack of ['node', 'python']) {
-  test(`new ${stack} project starts with its area already open`, (t) => {
+  test(`new ${stack} project starts with its code already proven`, (t) => {
     const parent = tempDir(t)
     const { code, out } = mill(parent, 'new', 'app', '--stack', stack)
     assert.equal(code, 0, out)
     const root = join(parent, 'app')
     assert.equal(sh(root, 'git', 'status', '--porcelain'), '')
     const proof = JSON.parse(read(root, '.factory/proof.json'))
-    for (const area of Object.values(proof.areas)) assert.deepEqual([area.planted >= 5, area.escaped], [true, []])
+    for (const entry of Object.values(proof.files)) assert.deepEqual([entry.planted >= 5, entry.escaped], [true, []])
   })
 }
 
@@ -208,4 +209,23 @@ test('mistakes on the command line are explained, not ignored', (t) => {
 test('the version is the same everywhere', () => {
   const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
   assert.equal(mill('.', '--version').out.trim(), version)
+})
+
+test('uses a quicker way to judge bugs only where it works', (t) => {
+  const runner = (exit) => `#!/usr/bin/env node\nif (process.argv[2] === 'related') process.exit(${exit})\n`
+  for (const [exit, expected] of [[0, 'npx vitest related --run --bail=1 --passWithNoTests {file}'], [1, undefined]]) {
+    const root = makeRepo(t, {
+      'package.json': JSON.stringify({ scripts: { test: 'vitest run' }, devDependencies: { vitest: '5' } }),
+      'src/a.mjs': 'export const f = (a, b) => a < b\n', '.gitignore': 'node_modules/\n', 'node_modules/.bin/vitest': runner(exit),
+    })
+    chmodSync(join(root, 'node_modules/.bin/vitest'), 0o755)
+    assert.equal(mill(root, 'init').code, 0)
+    assert.equal(JSON.parse(read(root, '.factory/factory.json')).prove?.run, expected)
+  }
+})
+
+test('pytest judges bugs with the same suite, stopping at the first failure', (t) => {
+  const root = makeRepo(t, { 'pyproject.toml': '[tool.pytest.ini_options]\n', 'app.py': 'def f(a, b):\n    return a < b\n' })
+  mill(root, 'init')
+  assert.equal(JSON.parse(read(root, '.factory/factory.json')).prove.run, 'python3 -m pytest -q -x')
 })

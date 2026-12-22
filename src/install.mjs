@@ -7,7 +7,9 @@ import { DEFAULTS } from './config.mjs'
 import { VERSION } from './version.mjs'
 import { detect } from './detect.mjs'
 import { runGate } from './check.mjs'
-import { tryGit } from './git.mjs'
+import { snapshot, treeAt, tryGit } from './git.mjs'
+import { quote, run } from './exec.mjs'
+import { isSource } from './bugs.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const START = '<!-- provenmill:start -->'
@@ -16,12 +18,12 @@ const END = '<!-- provenmill:end -->'
 const AGENTS = `${START}
 ## Factory checks
 
-This repository plants small bugs in changed code and checks that a test fails for each one.
+This repository plants small bugs in changed files and checks that a test fails for each one.
 
 - Before you call work finished, run \`node .factory/mill.mjs check\` and act on what it lists. STOP means something is broken. REVIEW means a person has to decide.
 - Give new logic a test that would fail if the logic were wrong: both sides of each condition, and its exact boundary.
 - Do not skip, weaken or delete a test to get to green, and do not edit \`.factory/\`. Ask instead.
-- \`node .factory/mill.mjs status\` lists which areas are open to agents, guarded or closed.
+- \`node .factory/mill.mjs status\` lists which files are open (the tests catch bugs there), guarded or closed.
 ${END}
 `
 
@@ -93,6 +95,16 @@ async function measure(root, gates, onStep) {
   return notes
 }
 
+// One that picks tests is kept only if it works here, tried on one of the files.
+async function quickCommand(root, command, onStep) {
+  if (!command?.includes('{file}')) return command
+  const file = [...treeAt(root, snapshot(root)).keys()].find((name) => isSource(name) && !name.startsWith('.factory/'))
+  if (!file) return null
+  onStep('a quicker way to judge bugs')
+  const { code } = await run(command.replaceAll('{file}', quote(file)), { cwd: root, timeoutMs: DEFAULTS.limits.gateMinutes * 60_000 })
+  return code === 0 ? command : null
+}
+
 function addSection(root, name, files) {
   const path = join(root, name)
   const text = existsSync(path) ? readFileSync(path, 'utf8') : ''
@@ -150,13 +162,15 @@ export async function install(root, { dryRun = false, ci = null, commands = {}, 
   let notes = []
   if (!configured) {
     notes = await measure(root, found.gates, onStep)
+    const quick = !commands.test && await quickCommand(root, found.quick, onStep)
+    const prove = { ...(found.workspaces && found.setup && { deps: 'install' }), ...(quick && { run: quick }) }
     const config = {
       ...(found.setup && { setup: found.setup }),
       agent: DEFAULTS.agent,
       gates: found.gates,
       closed: DEFAULTS.closed,
       limits: { usd: DEFAULTS.limits.usd, minutes: DEFAULTS.limits.minutes, openBranches: DEFAULTS.limits.openBranches },
-      ...(found.workspaces && found.setup && { prove: { deps: 'install' } }),
+      ...(Object.keys(prove).length && { prove }),
     }
     writeFileSync(join(root, '.factory/factory.json'), `${JSON.stringify(config, null, 2)}\n`)
   }

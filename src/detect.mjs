@@ -10,7 +10,7 @@ export function detect(root) {
   const here = detectDir(root)
   if (here.gates.some((g) => g.name === 'test')) return here
 
-  const found = { stacks: [...here.stacks], gates: [...here.gates], setups: here.setup ? [here.setup] : [], browsers: [...here.browsers], workspaces: here.workspaces }
+  const found = { stacks: [...here.stacks], gates: [...here.gates], quick: null, setups: here.setup ? [here.setup] : [], browsers: [...here.browsers], workspaces: here.workspaces }
   const dirs = readdirSync(root, { withFileTypes: true })
     .filter((d) => d.isDirectory() && !d.name.startsWith('.') && !SKIP_DIRS.has(d.name)).map((d) => d.name).sort()
   for (const dir of dirs) {
@@ -29,13 +29,16 @@ export function detect(root) {
 function detectDir(dir) {
   const has = (...names) => names.some((n) => existsSync(join(dir, n)))
   const read = (name) => (has(name) ? readFileSync(join(dir, name), 'utf8') : '')
-  const result = { stacks: [], gates: [], setup: null, browsers: [], workspaces: false }
+  const result = { stacks: [], gates: [], quick: null, setup: null, browsers: [], workspaces: false }
   for (const [stack, look] of Object.entries(STACKS)) {
     const found = look({ dir, has, read })
     if (!found) continue
     result.stacks.push(stack)
     for (const [name, run] of Object.entries(found.gates))
-      if (run && !result.gates.some((g) => g.name === name)) result.gates.push({ name, run })
+      if (run && !result.gates.some((g) => g.name === name)) {
+        result.gates.push({ name, run })
+        if (name === 'test') result.quick = found.quick ?? null
+      }
     result.setup ??= found.setup ?? null
     if (found.browsers) result.browsers.push(found.browsers)
     result.workspaces ||= Boolean(found.workspaces)
@@ -46,6 +49,16 @@ function detectDir(dir) {
       if (new RegExp(`^${name}\\s*:(?!=)`, 'm').test(makefile)) result.gates.push({ name, run: `make ${name}` })
   }
   return result
+}
+
+// Judging a planted bug takes one test run, so a run of only the tests that import
+// the changed file saves the most time. A script with anything unknown in it is
+// left alone.
+function related(script = '', exec) {
+  const [, env, runner, config] = /^((?:\w+=\S+ )*)(vitest run|vitest|jest)((?: (?:-c|--config)[ =]\S+)?)$/.exec(script.trim()) ?? []
+  if (runner?.startsWith('vitest')) return `${env}${exec} vitest related${config} --run --bail=1 --passWithNoTests {file}`
+  if (runner === 'jest') return `${env}${exec} jest${config} --bail --passWithNoTests --findRelatedTests {file}`
+  return null
 }
 
 const STACKS = {
@@ -60,6 +73,7 @@ const STACKS = {
       const name = names.find((n) => scripts[n] && !/no test specified/.test(scripts[n]))
       return name && `${manager} run ${name}`
     }
+    const exec = { pnpm: 'pnpm exec', yarn: 'yarn', bun: 'bunx', npm: 'npx' }[manager]
     const install = { pnpm: 'pnpm install --frozen-lockfile', yarn: 'yarn install --immutable', bun: 'bun install --frozen-lockfile', npm: has('package-lock.json') ? 'npm ci' : 'npm install' }[manager]
     return {
       gates: {
@@ -67,10 +81,11 @@ const STACKS = {
         lint: script('lint'),
         test: script('test'),
       },
+      quick: related(scripts.test, exec),
       setup: Object.keys(deps).length || has('package-lock.json') || manager !== 'npm' ? install : null,
       // A CI machine starts without browsers. Dependencies go in first, so that
       // the browsers match the Playwright version the project locked.
-      browsers: deps.playwright || deps['@playwright/test'] ? `${install} && ${{ pnpm: 'pnpm exec', yarn: 'yarn', bun: 'bunx', npm: 'npx' }[manager]} playwright install --with-deps` : null,
+      browsers: deps.playwright || deps['@playwright/test'] ? `${install} && ${exec} playwright install --with-deps` : null,
       workspaces: Boolean(pkg.workspaces) || has('pnpm-workspace.yaml'),
     }
   },
@@ -90,6 +105,7 @@ const STACKS = {
         lint: /\bruff\b/.test(text) || has('ruff.toml', '.ruff.toml') ? tool('ruff check .') : null,
         test: pytest ? tool('pytest -q') : unittest,
       },
+      quick: pytest ? tool('pytest -q -x') : null, // one failure is enough to catch a bug
       setup: uv ? 'uv sync' : null,
     }
   },
