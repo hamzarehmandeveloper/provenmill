@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { check } from '../src/check.mjs'
+import { baseRefs, changesBetween } from '../src/git.mjs'
 import { markdown, terminal } from '../src/report.mjs'
 import { makeRepo, write, commitAll, sh, config, SAMPLE, AGE, AGE_TEST } from './helpers.mjs'
 
@@ -75,6 +76,14 @@ test('a failed holdout stops the line without telling the agent what was checked
   assert.equal(JSON.stringify(result.findings).includes('secret-check'), false)
 })
 
+test('a change to a setting is still checked, even where the area itself is open', async (t) => {
+  const root = branch(t, { ...SAMPLE, 'src/limits.mjs': 'export const MAX = 100\n' })
+  write(root, { 'src/limits.mjs': 'export const MAX = 900\n' })
+  const result = await judge(root)
+  assert.equal(result.verdict, 'REVIEW')
+  assert.deepEqual(result.bugs.escaped.map((e) => e.before), ['900'])
+})
+
 test('a task to improve one folder is not judged on the folders around it', async (t) => {
   const code = 'export const f = (a, b) => a < b && b < 9\n'
   const root = branch(t, { ...SAMPLE, 'main.mjs': code, 'util/a.mjs': code, 'util/deep/b.mjs': code })
@@ -101,6 +110,25 @@ assert.deepEqual(totals.map((n) => shipping(n, true)), [7, 7, 7, 7, 7, 3, 3, 3, 
 assert.deepEqual(totals.map((n) => shipping(n, false)), [7, 4, 4, 4, 4, 4, 4, 4, 1, 1])
 ` })
   assert.equal((await judge(root, { task })).verdict, 'PASS')
+})
+
+test('reads exactly the lines a change added and removed, with their numbers', (t) => {
+  const root = makeRepo(t, { 'a.js': 'one\ntwo\nthree\n' })
+  write(root, { 'a.js': 'one\n2\nthree\nfour\n' })
+  commitAll(root)
+  const [{ file, added, removed }] = changesBetween(root, 'HEAD~1', 'HEAD')
+  assert.equal(file, 'a.js')
+  assert.deepEqual(added, [{ line: 2, text: '2' }, { line: 4, text: 'four' }])
+  assert.deepEqual(removed, ['two'])
+})
+
+test('follows a default branch that is not called main', (t) => {
+  const root = makeRepo(t, SAMPLE)
+  assert.deepEqual(baseRefs(root), ['main'])
+  sh(root, 'git', 'branch', 'develop')
+  sh(root, 'git', 'update-ref', 'refs/remotes/origin/develop', 'main')
+  sh(root, 'git', 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/develop')
+  assert.deepEqual(baseRefs(root), ['develop', 'origin/develop'])
 })
 
 test('compares with where the branch started, not with what main did since', async (t) => {

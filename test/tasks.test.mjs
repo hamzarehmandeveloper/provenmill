@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { parseTask, taskFromIssue, tasksFromProof } from '../src/tasks.mjs'
+import { parseTask, slug, taskFromIssue, tasksFromProof } from '../src/tasks.mjs'
 
 const text = `---
 title: Add paging
@@ -69,6 +69,12 @@ test('a task about files in the main folder says so in words', () => {
   assert.equal(task.title, 'Catch the bugs that escaped in the main folder')
   assert.equal(task.area, '.')
   assert.doesNotMatch(task.brief, /`\.`/)
+})
+
+test('a long title becomes a short, tidy branch name', () => {
+  assert.equal(slug('a'.repeat(80)), 'a'.repeat(50))
+  assert.equal(slug('Fix: the "thing"!'), 'fix-the-thing')
+  assert.equal(slug('???'), 'task')
 })
 
 test('an imported issue can never bring commands to run or a wider scope', () => {

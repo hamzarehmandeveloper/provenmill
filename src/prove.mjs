@@ -58,7 +58,7 @@ export const copyEnv = (dir) => ({
   PYTHONPATH: [dir, join(dir, 'src'), process.env.PYTHONPATH].filter(Boolean).join(process.platform === 'win32' ? ';' : ':'),
 })
 
-export async function plantAndTest({ root, commit, sites, config, jobs = 1, minutes = config.prove.minutes, floorMs = 10_000, more = () => [], onResult }) {
+export async function plantAndTest({ root, commit, sites, config, jobs = 1, minutes = config.prove.minutes, floorMs = 10_000, more = () => [], onReady, onResult }) {
   if (!sites.length) return { results: [], partial: false }
   const commands = proofCommands(config)
   if (!commands.length) throw new Error('No gate can judge a planted bug. Add a gate called "test" to factory.json.')
@@ -84,6 +84,7 @@ export async function plantAndTest({ root, commit, sites, config, jobs = 1, minu
     }
 
     const normal = await control('in a clean copy, before any bug was planted')
+    onReady?.({ seconds: normal / 1000, planned: sites.length })
     const timeoutMs = Math.max(floorMs, normal * 4)
     const deadline = performance.now() + minutes * 60_000
     const results = []
@@ -129,6 +130,13 @@ export async function proveAreas({ root, config, commit = snapshot(root), paths 
     const { ok, out } = readAt(root, commit, file)
     if (!ok) continue
     byArea.set(area, [...(byArea.get(area) ?? []), ...findSites(file, out)])
+  }
+
+  // Settings say little about the tests, so they count only where there is nothing
+  // else. A change that edits one is still checked, by proveChange.
+  for (const [area, sites] of byArea) {
+    const logic = sites.filter((site) => !site.setting)
+    if (logic.length >= config.prove.min) byArea.set(area, logic)
   }
 
   // A weak area shows itself in a few bugs. One that looks good gets a longer

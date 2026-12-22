@@ -34,6 +34,26 @@ test('an area that looks good has to hold up over a longer second round', async 
   assert.deepEqual(count(areas.tiny), [7, 7, 7])
 })
 
+test('settings do not count against an area, unless there is nothing else in it', async (t) => {
+  const logic = Array.from({ length: 6 }, (_, i) => `export const f${i} = (a, b) => a === b\n`).join('')
+  const settings = Array.from({ length: 12 }, (_, i) => `export const T${i} = ${1000 + i}\n`).join('')
+  const root = makeRepo(t, {
+    'mixed/a.mjs': logic + settings, 'plain/a.mjs': settings,
+    'test/all.mjs': `import assert from 'node:assert/strict'\nimport * as m from '../mixed/a.mjs'\nimport '../plain/a.mjs'\n${Array.from({ length: 6 }, (_, i) => `assert.equal(m.f${i}(1, 1), true)\n`).join('')}`,
+  })
+  const { areas } = await prove(root, { jobs: 4 })
+  assert.deepEqual([areas.mixed.planted, areas.mixed.caught, areas.mixed.sites], [6, 6, 6])
+  assert.deepEqual([areas.plain.planted, areas.plain.caught, areas.plain.sites], [6, 0, 12])
+})
+
+test('says how long one test run takes and how many are planned', async (t) => {
+  const seen = []
+  await prove(makeRepo(t, SAMPLE), { paths: ['src'], onReady: (facts) => seen.push(facts) })
+  assert.equal(seen.length, 1)
+  assert.equal(seen[0].planned, 6)
+  assert.ok(seen[0].seconds > 0 && seen[0].seconds < 60)
+})
+
 test('sees uncommitted work, works before the first commit, and leaves no trace', async (t) => {
   const root = makeRepo(t, SAMPLE, { commit: false })
   const before = sh(root, 'git', 'status', '--porcelain', '-uall')
@@ -100,6 +120,12 @@ test('never links a uv environment, because uv would rewire the original to the 
   assert.deepEqual(linkDependencies(root, copy), ['node_modules'])
   assert.equal(existsSync(join(copy, '.venv')), false)
   assert.equal(lstatSync(join(copy, 'node_modules')).isSymbolicLink(), true)
+})
+
+test('links the dependencies of packages further down, but not without end', (t) => {
+  const root = tempDir(t)
+  write(root, { 'packages/a/node_modules/x': '', 'a/b/c/d/node_modules/x': '' })
+  assert.deepEqual(linkDependencies(root, tempDir(t)), [join('packages', 'a', 'node_modules')])
 })
 
 test('a dependency folder that is itself a link is linked too', (t) => {

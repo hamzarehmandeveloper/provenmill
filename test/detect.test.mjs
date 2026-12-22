@@ -67,6 +67,11 @@ test('looks one level down when the root has no tests', (t) => {
   assert.equal(found.setup, 'cd web && npm ci')
 })
 
+test('does not mistake docs, examples or hidden folders for the project', (t) => {
+  const pkg = { scripts: { test: 'jest' } }
+  assert.deepEqual(project(t, { 'docs/package.json': pkg, 'examples/package.json': pkg, '.cache/package.json': pkg }).gates, [])
+})
+
 test('workspaces are flagged, because linked dependencies would point at the wrong copy', (t) => {
   assert.equal(project(t, { 'package.json': { workspaces: ['packages/*'], scripts: { test: 'x' } } }).workspaces, true)
   assert.equal(project(t, { 'package.json': { scripts: { test: 'x' } } }).workspaces, false)

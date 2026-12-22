@@ -31,6 +31,10 @@ const WORD_SWAPS = [
   [' and ', [' or ']], [' or ', [' and ']],
   [' is not None', [' is None']], [' is None', [' is not None']],
 ]
+// A big number standing alone is nearly always a setting: a timeout, a width, a
+// buffer size. No test should notice one more. Beside an operator it is logic.
+const isSetting = (text, at, digits) =>
+  Number(digits) >= 100 && /(^|[:,([]|(^|[^=!<>])=)\s*$/.test(text.slice(0, at)) && /^\s*([,;)\]}]|$)/.test(text.slice(at + digits.length))
 const FLIPS = { true: 'false', false: 'true', True: 'False', False: 'True' }
 
 const STRING = '\x01'
@@ -101,8 +105,8 @@ export function findSites(file, code) {
   const sites = []
   let offset = 0
   masked.split('\n').forEach((text, index) => {
-    const add = (at, before, afters) => {
-      for (const after of afters) sites.push({ file, line: index + 1, offset: offset + at, before, after })
+    const add = (at, before, afters, setting = false) => {
+      for (const after of afters) sites.push({ file, line: index + 1, offset: offset + at, before, after, setting })
     }
     if (!IMPORTS.test(text) && !LOGGING.test(text)) {
       for (const [before, afters] of swaps) {
@@ -112,7 +116,7 @@ export function findSites(file, code) {
         }
       }
       for (const m of text.matchAll(/(?<![\w.$])(true|false|True|False)(?![\w$])/g)) add(m.index, m[0], [FLIPS[m[0]]])
-      for (const m of text.matchAll(/(?<![\w.$])\d{1,9}(?![\w.])/g)) add(m.index, m[0], [String(Number(m[0]) + 1)])
+      for (const m of text.matchAll(/(?<![\w.$])\d{1,9}(?![\w.])/g)) add(m.index, m[0], [String(Number(m[0]) + 1)], isSetting(text, m.index, m[0]))
     }
     offset += text.length + 1
   })
