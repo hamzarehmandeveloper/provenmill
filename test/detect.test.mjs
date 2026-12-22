@@ -107,3 +107,11 @@ test('python: a suite that judges bugs may stop at the first failure', (t) => {
   assert.equal(project(t, { 'pyproject.toml': '[tool.pytest.ini_options]\n', 'uv.lock': '' }).quick, 'uv run pytest -q -x')
   assert.equal(project(t, { 'pyproject.toml': '', 'tests/test_a.py': '' }).quick, null)
 })
+
+test('node: the packageManager field decides when there is no lock file', (t) => {
+  assert.equal(gates(project(t, { 'package.json': { packageManager: 'pnpm@10.1.0', scripts: { test: 'node t.js' } } })).test, 'pnpm run test')
+})
+
+test('python: a mypy.ini is enough for a type gate', (t) => {
+  assert.equal(gates(project(t, { 'pyproject.toml': '', 'mypy.ini': '' })).types, 'python3 -m mypy .')
+})

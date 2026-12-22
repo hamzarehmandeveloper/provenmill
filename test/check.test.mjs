@@ -120,7 +120,9 @@ test('running out of time is never a pass', async (t) => {
   const root = branch(t)
   const rush = { proof: null, minutes: 0.00001 }
   write(root, { 'src/age.mjs': `${AGE}export const NOTE = 'x'\n` })
-  assert.equal((await judge(root, rush)).verdict, 'REVIEW')
+  const rushed = await judge(root, rush)
+  assert.equal(rushed.verdict, 'REVIEW')
+  assert.match(rushed.findings[0].message, /Time ran out before this file/)
   write(root, { 'src/age.mjs': AGE, 'test/more.mjs': '// more\n' })
   const result = await judge(root, { ...rush, task: { allow: [], holdout: [], file: 'src/age.mjs', testsOnly: true } })
   assert.equal(result.verdict, 'REVIEW')
@@ -204,4 +206,27 @@ test('the report states the verdict and the evidence behind it', async (t) => {
     assert.match(text, /src\/age\.mjs:9/)
     assert.match(text, /0 of \d/)
   }
+})
+
+test('one harmless bug among many caught ones is mentioned, not held against the change', async (t) => {
+  const root = branch(t)
+  write(root, {
+    'src/age.mjs': `${AGE}export const senior = (age) => age >= 65\nexport const teen = (age) => age > 12\nexport const TRIES = 3\n`,
+    'test/more.mjs': "import assert from 'node:assert/strict'\nimport { senior, teen } from '../src/age.mjs'\nassert.deepEqual([64, 65, 66].map(senior), [false, true, true])\nassert.deepEqual([12, 13].map(teen), [false, true])\n",
+    'test/all.mjs': "import './age.mjs'\nimport './loose.mjs'\nimport './more.mjs'\n",
+  })
+  const result = await judge(root)
+  assert.deepEqual([result.bugs.planted, result.bugs.caught], [7, 6])
+  assert.equal(result.verdict, 'PASS')
+  assert.match(result.findings.find((f) => f.guard === 'bugs').message, /changing `3` to `4`/)
+})
+
+test('a gate with old problems says how many are new; one that just breaks says so', async (t) => {
+  const messages = async (script) => {
+    const root = branch(t, { ...SAMPLE, 'lint.mjs': script })
+    write(root, { 'README.md': 'x\n' })
+    return (await judge(root, { config: config({ gates: [{ name: 'lint', run: 'node lint.mjs', ratchet: 2 }, { name: 'test', run: 'node test/all.mjs' }] }) })).findings.map((f) => f.message)
+  }
+  assert.deepEqual(await messages("for (const n of [1, 2, 3]) console.log(`a.js:${n}:1 bad`); process.exit(1)"), ['3 problems, up from the 2 this project already had. Fix the new ones.'])
+  assert.deepEqual(await messages("console.log('crashed'); process.exit(1)"), ['`node lint.mjs` failed.'])
 })

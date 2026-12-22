@@ -9,7 +9,9 @@ import { makeRepo, tempDir, write, commitAll, sh, config, SAMPLE } from './helpe
 const prove = (root, options = {}) => proveFiles({ root, config: options.config ?? config(), seed: 's', floorMs: 2000, ...options })
 
 test('a tested file catches its bugs and an untested one lets them all escape', async (t) => {
-  const { files, partial } = await prove(makeRepo(t, SAMPLE))
+  const planted = []
+  const { files, partial } = await prove(makeRepo(t, SAMPLE), { onResult: ({ site }) => planted.push(site) })
+  assert.equal(planted.length, 13 + 6) // the second round does not repeat the first
   assert.equal(partial, false)
   assert.equal(files['src/age.mjs'].planted, 13)
   assert.equal(files['src/age.mjs'].caught, 13)
@@ -218,7 +220,7 @@ const picky = (t, quick) => {
 test('a quick command that overlooks the tests of a file does not make them look bad', async (t) => {
   for (const jobs of [1, 3]) {
     const { root, settings } = picky(t, '// finds no related tests\n')
-    const { files } = await prove(root, { config: settings, jobs })
+    const { files } = await prove(root, { config: settings, jobs, paths: ['src', 'lib'] })
     assert.deepEqual([files['src/age.mjs'].planted, files['src/age.mjs'].caught], [13, 13])
     assert.equal(files['lib/loose.mjs'].caught, 0)
   }
@@ -234,5 +236,5 @@ test('a quick command is backed up by the whole suite once per weak file, not on
 
 test('tests that fail on their own are not taken for good tests', async (t) => {
   const { root, settings } = picky(t, "if (process.argv[2] === 'src/age.mjs') process.exit(1)\n")
-  await assert.rejects(prove(root, { config: settings }), /nothing can be concluded/)
+  await assert.rejects(prove(root, { config: settings, paths: ['src', 'lib'] }), /nothing can be concluded/)
 })

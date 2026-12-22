@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { holdsUp, parseConfig, zoneOf } from '../src/config.mjs'
+import { readFileSync } from 'node:fs'
+import { DEFAULTS, holdsUp, parseConfig, zoneOf } from '../src/config.mjs'
 
 const minimal = { gates: [{ name: 'test', run: 'npm test' }] }
 
@@ -77,4 +78,25 @@ test('docs and tests are open; config files are guarded', () => {
   assert.equal(zoneOf('docs/a.md', c), 'open')
   assert.equal(zoneOf('src/a.test.js', c), 'open')
   assert.equal(zoneOf('package.json', c), 'guarded')
+})
+
+test('the documented defaults are the real ones', () => {
+  const docs = readFileSync(new URL('../docs/configuration.md', import.meta.url), 'utf8')
+  const rows = new Map([...docs.matchAll(/^\| (`[^|]+`) \| ([\d., ]+) \|/gm)].flatMap(([, names, values]) => {
+    const numbers = values.split(',').map(Number)
+    return names.split(',').map((name, i) => [name.trim().replaceAll('`', ''), numbers[i]])
+  }))
+  const real = ['limits', 'prove'].flatMap((section) => Object.entries(DEFAULTS[section]).filter(([, value]) => typeof value === 'number').map(([key, value]) => [`${section}.${key}`, value]))
+  assert.deepEqual([...rows].sort(), real.sort())
+})
+
+test('a gate needs both a name and a command', () => {
+  assert.throws(() => parseConfig({ gates: [{ name: 'test' }] }), /every gate needs/)
+  assert.throws(() => parseConfig({ gates: [{ run: 'npm test' }] }), /every gate needs/)
+})
+
+test('a misspelled key in a rule is an error, even when nothing is missing', () => {
+  const rule = { name: 'n', files: '*.js', pattern: 'a', message: 'm', bad: 'a', good: 'b' }
+  assert.doesNotThrow(() => parseConfig({ ...minimal, rules: [rule] }))
+  assert.throws(() => parseConfig({ ...minimal, rules: [{ ...rule, mesage: 'm' }] }), /unknown setting "rules\[\]\.mesage"/)
 })

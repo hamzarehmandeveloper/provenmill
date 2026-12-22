@@ -27,6 +27,7 @@ test('reads the title, scope and body', () => {
   assert.equal(task.title, 'Add paging')
   assert.deepEqual(task.allow, ['src/list/**', 'test/**'])
   assert.match(task.brief, /page 2 starts at item 21/)
+  assert.doesNotMatch(task.brief, /---|allow:/) // the header is not part of the job
   assert.match(task.brief, /Keep it small/)
 })
 

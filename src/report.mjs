@@ -16,7 +16,8 @@ export function waitNote({ seconds: one, planned, jobs }) {
   const total = (planned / jobs + 1) * one
   if (total < 60) return null
   const faster = jobs === 1 ? '\n  --jobs 3 tests three copies at once. Use it if your tests do not share a port or a database.' : ''
-  return `One run of your tests takes ${Math.round(one)}s, so ${planned} planted bugs need about ${Math.ceil(total / 60)} minutes, and more for files that look good.${faster}`
+  const minutes = Math.ceil(total / 60)
+  return `One run of your tests takes ${Math.round(one)}s, so ${planned} planted bugs need about ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}, and more for files that look good.${faster}`
 }
 
 const planted = (bugs) => {
