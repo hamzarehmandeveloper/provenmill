@@ -4,7 +4,7 @@
 
 One agent in a chat window is not a factory. A factory is what surrounds the agents: a queue of work, a clean place to do it, checks that decide what is acceptable, and a person at the points where judgment matters. The term goes back to 1968. The current meaning took hold in 2025 and 2026.
 
-People describe a range from *dark*, where nobody reads the code, to *lit*, where people still make the decisions that matter. provenmill makes that decision per folder, from evidence.
+People describe a range from *dark*, where nobody reads the code, to *lit*, where people still make the decisions that matter. provenmill makes that decision per file, from evidence.
 
 ## Where the idea comes from
 
@@ -36,10 +36,12 @@ These come from public incident reports and write-ups about running coding agent
 
 ## Choices you might question
 
+**Why score files and not folders?** We scored folders first. On real code that was too coarse: an untested file hid behind a well-tested neighbour, and good new tests for one file were judged on bugs in four others. A file is the smallest unit that git can name exactly, so a score can say which version it is about and stop counting when that version is gone.
+
 **Why not have a second AI review the change?** It costs money each time, and its answer is an opinion. Planting a bug gives a fact. If you like AI review, run it on the pull request as well.
 
 **Why text swaps and not a proper parser for each language?** One implementation covers sixteen languages with nothing to install. The price is that it plants a narrower range of bugs than a dedicated mutation testing tool for one language. If you already use one, keep it.
 
-**Why start with tests?** Writing down current behaviour in tests cannot break anything, so it is the safest first job for an agent. `task from-proof` produces exactly that kind of work, and doing it is what opens the next area.
+**Why start with tests?** Writing down current behaviour in tests cannot break anything, so it is the safest first job for an agent. `task from-proof` produces exactly that kind of work, and doing it is what opens the next file.
 
 **Why is the checker copied into the repository?** So that CI and agents never download it, and so that a pull request which edits the checker shows up as doing that.
