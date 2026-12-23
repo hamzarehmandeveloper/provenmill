@@ -226,12 +226,24 @@ test('a quick command that overlooks the tests of a file does not make them look
   }
 })
 
-test('a quick command is backed up by the whole suite once per weak file, not once per bug', async (t) => {
-  const { root, settings, wholeRuns } = picky(t, "if (process.argv[2] === 'src/age.mjs') await import('./test/age.mjs')\n")
-  const { files } = await prove(root, { config: settings, paths: ['src', 'lib'] })
-  assert.equal(files['src/age.mjs'].caught, 13)
-  assert.equal(files['lib/loose.mjs'].planted, 6)
-  assert.equal(wholeRuns(), 2) // once clean, once with the first bug that got past
+test('a quick command never changes a score, whichever bugs come first', async (t) => {
+  // Half of this file is tested, by tests that the quick command does not find.
+  const half = `${SAMPLE['src/age.mjs']}export const a = (n) => n > 1 && n < 9\nexport const b = (n) => n > 2 || n < 8\n`
+  const { root, settings } = picky(t, '// finds no related tests\n')
+  write(root, { 'src/age.mjs': half })
+  const score = async (seed, options) => {
+    const { planted, caught } = (await prove(root, { seed, paths: ['src'], jobs: 2, ...options })).files['src/age.mjs']
+    return [planted, caught]
+  }
+  for (const seed of ['p', 'q', 'r', 's']) assert.deepEqual(await score(seed, { config: settings }), await score(seed, {}), seed)
+})
+
+test('a file that no test ever loads costs two runs of the whole suite, not one per bug', async (t) => {
+  const { root, settings, wholeRuns } = picky(t, '// finds no related tests\n')
+  write(root, { 'src/idle.mjs': SAMPLE['lib/loose.mjs'] })
+  const { files } = await prove(root, { config: settings, paths: ['src/idle.mjs'] })
+  assert.deepEqual([files['src/idle.mjs'].planted, files['src/idle.mjs'].caught], [6, 0])
+  assert.equal(wholeRuns(), 2) // once clean, once with the file broken beyond use
 })
 
 test('tests that fail on their own are not taken for good tests', async (t) => {

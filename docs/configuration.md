@@ -38,7 +38,7 @@ Each planted bug costs one test run, so run only the tests that matter for the f
 
 For another runner, write your own. Use whatever option makes it succeed when it finds no tests, or every bug in an untested file would look caught.
 
-Picking tests this way can overlook some, such as a test that starts your program instead of importing it. So the first bug that gets past the picked tests in a file is tried on the whole suite too. If the suite notices it, the whole suite judges that file from then on.
+Picking tests this way can overlook some, such as a test that starts your program instead of importing it. So a bug that gets past the picked tests is tried on the whole suite before it counts as missed. The exception is a file that no test loads at all, which is found out once per file.
 
 You also don't have to measure everything:
 
