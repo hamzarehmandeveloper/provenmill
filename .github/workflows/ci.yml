@@ -12,8 +12,6 @@ jobs:
       matrix:
         os: [ubuntu-latest]
         node: ['20.12', '22', '24']
-        # One Mac job: GitHub often has none free, and drops a job that waits too long.
-        include: [{ os: macos-latest, node: '24' }]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

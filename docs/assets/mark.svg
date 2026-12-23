@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="provenmill">
+  <rect width="64" height="64" rx="14" fill="#12724b"/>
+  <g fill="#fff">
+    <path d="M32 32V9l13 8z"/>
+    <path d="M32 32V9l13 8z" transform="rotate(180 32 32)"/>
+    <path d="M32 32V9l13 8z" transform="rotate(270 32 32)"/>
+  </g>
+  <path d="M32 32V9l13 8z" transform="rotate(90 32 32)" fill="#ffc44d"/>
+  <circle cx="32" cy="32" r="4.5" fill="#12724b" stroke="#fff" stroke-width="2.5"/>
+</svg>
