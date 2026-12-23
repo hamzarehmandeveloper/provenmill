@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>provenmill: prove that your tests catch bugs, then let coding agents work</title>
+<meta name="description" content="provenmill plants small bugs in your code to see which ones your tests catch. Coding agents then work on their own only where your tests would notice a mistake. Free and open source.">
+<link rel="canonical" href="https://hamzarehmandeveloper.github.io/provenmill/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Would your tests notice?">
+<meta property="og:description" content="provenmill plants small bugs in your code to see which ones your tests catch. Then it lets coding agents work where they do.">
+<meta property="og:url" content="https://hamzarehmandeveloper.github.io/provenmill/">
+<meta property="og:image" content="https://hamzarehmandeveloper.github.io/provenmill/card.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="mark.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="wrap top">
+  <a class="brand" href="./"><img src="mark.svg" width="32" height="32" alt="">provenmill</a>
+  <nav aria-label="Main">
+    <a href="#start">Get started</a>
+    <a href="https://github.com/hamzarehmandeveloper/provenmill/blob/main/docs/configuration.md">Docs</a>
+    <a href="https://github.com/hamzarehmandeveloper/provenmill">GitHub</a>
+  </nav>
+</header>
+
+<main id="main">
+<section class="wrap hero">
+  <div class="pitch">
+    <h1>Would your tests notice?</h1>
+    <p class="lead">Coding agents write more code than anyone can review, so tests decide what is safe to merge. provenmill plants small bugs in your code to see if your tests catch them. Agents then work on their own only where they do.</p>
+    <div class="cmd"><code><span>npx github:hamzarehmandeveloper/provenmill init</span></code><button type="button" data-copy hidden>Copy</button></div>
+    <p class="fine">Free and open source. Needs Git and Node 20.12 or newer. Works with code in any language that has a test command.</p>
+  </div>
+
+  <div class="lab" role="group" aria-labelledby="lab-title">
+    <p id="lab-title" class="lab-title">Click a marked spot to plant a bug.</p>
+    <pre class="code"><code id="code">function price(amount, deal, today) {
+  if (deal.expires &lt; today) return amount
+  if (amount &lt; deal.minimum) return amount
+  const off = amount * deal.percent / 100
+  return Math.max(deal.floor, amount - off)
+}</code></pre>
+    <div class="suites" id="suites" aria-live="polite">
+      <div class="suite" data-suite="lines">
+        <p class="suite-name">3 tests that run every line</p>
+        <p class="suite-says">All green.</p>
+        <p class="cells" aria-hidden="true"></p>
+      </div>
+      <div class="suite" data-suite="edges">
+        <p class="suite-name">6 tests, edges included</p>
+        <p class="suite-says">All green.</p>
+        <p class="cells" aria-hidden="true"></p>
+      </div>
+    </div>
+    <div class="lab-foot">
+      <button type="button" class="main" id="all">Plant all 6, one by one</button>
+      <button type="button" class="quiet" id="reset">Reset</button>
+      <p>Real tests, running in your browser. provenmill chose the bugs.</p>
+    </div>
+    <noscript><p class="lab-foot">With JavaScript on, you can plant the bugs here. The first set of tests catches 4 of 6, the second catches all 6.</p></noscript>
+  </div>
+</section>
+
+<section class="wrap">
+  <h2>The score decides who works where</h2>
+  <p class="intro">Each file is scored by itself, for the exact version that was measured. Change the file and the score stops counting until it is measured again.</p>
+  <div class="zones">
+    <div class="zone open"><h3>Open</h3><p>Your tests catch at least 80% of the planted bugs.</p><p>Agents work here, and a change can pass on its own.</p></div>
+    <div class="zone guarded"><h3>Guarded</h3><p>Not proven yet.</p><p>Agents may work here, and a person reviews it.</p></div>
+    <div class="zone closed"><h3>Closed</h3><p>You marked it as sensitive, such as billing or login.</p><p>Agents stay out, unless a task names the file.</p></div>
+  </div>
+</section>
+
+<section class="wrap">
+  <h2>Every change gets a verdict, with the reasons</h2>
+  <p class="intro">Agents and people are judged the same way. New bugs are planted in the change itself, so new code needs tests that work too.</p>
+  <div class="verdicts">
+    <figure><figcaption>Safe to merge</figcaption><pre><span class="g">✔</span> test   pass
+<span class="g">✔</span> bugs   11 of 11 caught
+
+<b class="g">PASS</b>  Every gate is green and
+      nothing here needs a
+      closer look.</pre></figure>
+    <figure><figcaption>A person should look</figcaption><pre><span class="g">✔</span> test   pass
+<span class="a">●</span> bugs   3 of 6 caught
+  src/fee.js:2  No test notices
+  changing `&gt;=` to `&gt;` here.
+
+<b class="a">REVIEW</b>  A person should look at
+        the points above.</pre></figure>
+    <figure><figcaption>Something is wrong</figcaption><pre><span class="r">✖</span> test   fail
+  `npm run test` failed.
+
+<span class="d">  bugs   not planted</span>
+
+<b class="r">STOP</b>  Something is wrong.
+      Do not merge this.</pre></figure>
+  </div>
+</section>
+
+<section class="wrap split">
+  <div>
+    <h2>One task, from start to finish</h2>
+    <p class="intro">Weak files make good first tasks. Better tests cannot break your product, and they open the next file.</p>
+  </div>
+  <ol class="steps">
+    <li><b>Describe it.</b> Write a task, copy one from a GitHub issue, or let provenmill write tasks for your weakest files.</li>
+    <li><b>An agent works on it</b> in a clean copy of your project. Use Claude Code, Codex, or any command that reads a prompt.</li>
+    <li><b>The change is checked.</b> If something is missing, the agent gets the reasons and tries again, up to your limits on cost, time and attempts.</li>
+    <li><b>You get a branch</b> or a pull request, with the evidence attached. Merging is always up to you.</li>
+  </ol>
+</section>
+
+<section class="wrap" id="start">
+  <h2>Get started</h2>
+  <div class="starts">
+    <div class="start">
+      <div><h3>In a project you have</h3>
+      <p>It finds your test command and never overwrites your files. Planting bugs uses no AI and costs nothing.</p></div>
+      <div class="cmd"><code><span>npx github:hamzarehmandeveloper/provenmill init</span><span>node .factory/mill.mjs prove</span></code><button type="button" data-copy hidden>Copy</button></div>
+    </div>
+    <div class="start">
+      <div><h3>In a new project</h3>
+      <p>It starts with working code that is already proven. Add <code>--stack python</code> for Python.</p></div>
+      <div class="cmd"><code><span>npx github:hamzarehmandeveloper/provenmill new my-app</span></code><button type="button" data-copy hidden>Copy</button></div>
+    </div>
+    <div class="start">
+      <div><h3>Then give an agent a task</h3>
+      <p>The first line turns weak spots into tasks. The second runs one.</p></div>
+      <div class="cmd"><code><span>node .factory/mill.mjs task from-proof</span><span>node .factory/mill.mjs run</span></code><button type="button" data-copy hidden>Copy</button></div>
+    </div>
+  </div>
+</section>
+
+<section class="wrap split">
+  <h2>Before you rely on it</h2>
+  <ul class="limits">
+    <li><b>It measures your tests, not your intent.</b> Whether a feature does what you wanted is still your call.</li>
+    <li><b>It is as slow as your tests.</b> Each planted bug costs a test run.</li>
+    <li><b>Agents are not locked in.</b> They run as you, in a separate folder. For work you don’t trust, use a container.</li>
+    <li><b>It is young.</b> See <a href="https://github.com/hamzarehmandeveloper/provenmill/blob/main/docs/configuration.md#what-has-been-tested">what has been tested so far</a>.</li>
+  </ul>
+</section>
+</main>
+
+<footer class="wrap">
+  <p>provenmill is free under the MIT license.</p>
+  <p><a href="https://github.com/hamzarehmandeveloper/provenmill">Source code</a> <a href="https://github.com/hamzarehmandeveloper/provenmill/issues">Report a problem</a> <a href="https://github.com/hamzarehmandeveloper/provenmill/blob/main/CONTRIBUTING.md">Contribute</a></p>
+</footer>
+<script type="module" src="page.mjs"></script>
+</body>
+</html>
