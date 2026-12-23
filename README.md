@@ -118,7 +118,7 @@ On GitHub, `init` adds a workflow that judges every pull request. It takes its r
 ## Limitations
 
 - **It measures your tests, not your intent.** Whether a feature does what you wanted is still your call.
-- **It is as slow as your tests.** Each planted bug costs one test run. With Vitest and Jest, only the related tests run.
+- **It is as slow as your tests.** Each planted bug costs one test run. With Vitest and Jest, the related tests go first, and often they are enough.
 - **Agents are not sandboxed.** They run as you, in a separate folder. For work you don't trust, use a container.
 - **It is young.** See [what has been tested](docs/configuration.md#what-has-been-tested) before you rely on it.
 
