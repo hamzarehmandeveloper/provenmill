@@ -58,6 +58,8 @@ export const copyEnv = (dir) => ({
   PYTHONPATH: [dir, join(dir, 'src'), process.env.PYTHONPATH].filter(Boolean).join(process.platform === 'win32' ? ';' : ':'),
 })
 
+const BROKEN = ')]} not a program {[(\n'
+
 // `follow` sees each result and may answer with more bugs, which go next.
 export async function plantAndTest({ root, commit, sites, config, jobs = config.prove.jobs, minutes = config.prove.minutes, floorMs = 10_000, follow = () => [], onReady, onResult }) {
   if (!sites.length) return { partial: false }
@@ -95,26 +97,32 @@ export async function plantAndTest({ root, commit, sites, config, jobs = config.
       return clean.get(key)
     }
     let lastCatch = null
-    const notices = async (dir, commands, site) => {
+    const notices = async (dir, commands, site, change = (text) => plant(text, site)) => {
       const timeoutMs = Math.max(floorMs, (await normal(dir, commands, site.file)) * 4)
       const path = join(dir, site.file)
       const original = readFileSync(path, 'utf8')
-      writeFileSync(path, plant(original, site))
+      writeFileSync(path, change(original))
       const { red } = await test(dir, commands, site.file, timeoutMs)
       writeFileSync(path, original)
       if (red) lastCatch = { commands, file: site.file }
       return red
     }
-    // The first bug to get past the picked tests is tried on the whole suite. If
-    // that notices it, the pick is no good for this file and is not used again.
-    const overlooked = new Map()
+    // A bug that gets past the picked tests may still be noticed by the others. To
+    // see which tests load a file at all, it is broken beyond use. If even the whole
+    // suite does not mind, nothing will notice a small bug in it either.
+    const loadedBy = new Map()
+    const probe = async (dir, site) => {
+      const minds = (commands) => notices(dir, commands, site, () => BROKEN)
+      if (await minds([config.prove.run])) return 'picked'
+      return (await minds(whole)) ? 'others' : 'none'
+    }
     const isCaught = async (dir, site) => {
       const { file } = site
-      if (!picks || (overlooked.has(file) && await overlooked.get(file))) return notices(dir, whole, site)
-      if (await notices(dir, [config.prove.run], site)) return true
-      const first = !overlooked.has(file)
-      if (first) overlooked.set(file, notices(dir, whole, site))
-      return (await overlooked.get(file)) && (first || notices(dir, whole, site))
+      const known = await loadedBy.get(file)
+      if (picks && known !== 'others' && await notices(dir, [config.prove.run], site)) return true
+      if (picks && !loadedBy.has(file)) loadedBy.set(file, probe(dir, site))
+      if (picks && await loadedBy.get(file) === 'none') return false
+      return notices(dir, whole, site)
     }
 
     const deadline = performance.now() + minutes * 60_000
