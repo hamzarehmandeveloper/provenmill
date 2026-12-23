@@ -1,5 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { utimesSync } from 'node:fs'
+import { join } from 'node:path'
 import { check } from '../src/check.mjs'
 import { baseRefs, changesBetween } from '../src/git.mjs'
 import { markdown, terminal } from '../src/report.mjs'
@@ -82,6 +84,21 @@ test('a change to a setting is still checked, even in a proven file', async (t) 
   const result = await judge(root)
   assert.equal(result.verdict, 'REVIEW')
   assert.deepEqual(result.bugs.escaped.map((e) => e.before), ['900'])
+})
+
+test('sees an edit of the same length made within a second of the last commit', async (t) => {
+  const root = branch(t, { ...SAMPLE, 'src/limits.mjs': 'export const MAX = 100\n' })
+  // The same second, without having to be that quick: every clock git looks at stands still.
+  const then = new Date(Date.now() - 20_000)
+  const freeze = (...names) => names.forEach((name) => utimesSync(join(root, name), then, then))
+  sh(root, 'git', 'config', 'core.trustctime', 'false')
+  freeze('src/limits.mjs')
+  sh(root, 'git', 'update-index', '--refresh')
+  write(root, { 'src/limits.mjs': 'export const MAX = 900\n' })
+  freeze('src/limits.mjs', '.git/index')
+  const result = await judge(root)
+  assert.deepEqual(result.files, ['src/limits.mjs'])
+  assert.equal(result.verdict, 'REVIEW')
 })
 
 test('a file nobody measured is measured on the spot', async (t) => {

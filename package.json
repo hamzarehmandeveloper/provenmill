@@ -1,6 +1,6 @@
 {
   "name": "provenmill",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "A software factory that proves its own checks. Plants bugs in your repo, measures which ones your tests catch, and lets coding agents loose only where they do.",
   "type": "module",
   "bin": { "provenmill": "src/cli.mjs" },
