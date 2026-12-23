@@ -8,7 +8,7 @@
 
 [![CI](https://github.com/hamzarehmandeveloper/provenmill/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/hamzarehmandeveloper/provenmill/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-12724b)](LICENSE) [![Node 20.12+](https://img.shields.io/badge/node-20.12%2B-12724b)](package.json) [![No dependencies](https://img.shields.io/badge/dependencies-0-12724b)](package.json)
 
-[Quick start](#quick-start) · [How it works](#how-it-works) · [Configuration](docs/configuration.md) · [Contributing](CONTRIBUTING.md)
+[Website](https://hamzarehmandeveloper.github.io/provenmill/) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Configuration](docs/configuration.md) · [Contributing](CONTRIBUTING.md)
 
 <img src="docs/assets/demo.svg" width="760" alt="Terminal: 'prove' finds that tests for the cart catch 12 of 12 planted bugs, but tests for the coupons only 2 of 6. 'task from-proof' writes a task. 'run' lets an agent write better tests, which catch 11 of 11 bugs, and the verdict is PASS, for $0.03.">
 
