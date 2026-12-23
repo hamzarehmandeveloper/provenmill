@@ -1,152 +1,137 @@
+<div align="center">
+
+<img src="docs/assets/mark.svg" width="88" height="88" alt="">
+
 # provenmill
 
-**A software factory that proves its own checks.**
+**Prove that your tests catch bugs. Then let coding agents work.**
 
-Coding agents can write more code than anyone can review, so teams let automated checks decide what is safe to merge. That raises a question few setups answer: would those checks notice a bug?
+[![CI](https://github.com/hamzarehmandeveloper/provenmill/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/hamzarehmandeveloper/provenmill/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-12724b)](LICENSE) [![Node 20.12+](https://img.shields.io/badge/node-20.12%2B-12724b)](package.json) [![No dependencies](https://img.shields.io/badge/dependencies-0-12724b)](package.json)
 
-provenmill finds out. It plants small bugs in your code, runs your tests, and counts how many get caught. Agents may then work on their own in the files where bugs get caught, and nowhere else.
+[Quick start](#quick-start) · [How it works](#how-it-works) · [Configuration](docs/configuration.md) · [Contributing](CONTRIBUTING.md)
 
-A mill is an old word for a factory. This one has to prove that its inspection works before it runs.
+<img src="docs/assets/demo.svg" width="760" alt="Terminal: 'prove' finds that tests for the cart catch 12 of 12 planted bugs, but tests for the coupons only 2 of 6. 'task from-proof' writes a task. 'run' lets an agent write better tests, which catch 11 of 11 bugs, and the verdict is PASS, for $0.03.">
 
-## See it
+<sub>A shop project with 100% line coverage. Real output, shortened. The agent is Claude Haiku.</sub>
 
-A small shop project. Three tests, all green, 100% line coverage:
+</div>
 
-```
-$ node .factory/mill.mjs prove
+provenmill is a software factory for any Git repository. It plants small bugs in your code, runs your own tests against them, and shows which files are really protected. Coding agents can then take on work there, and every change comes back with a verdict and the evidence behind it.
 
-  open     src/cart/total.mjs     12 of 12 caught
-  guarded  src/coupons/apply.mjs  2 of 6 caught
+## Highlights
 
-  14 of 18 planted bugs were caught.
+- **Evidence, not coverage.** Coverage shows which lines your tests run. provenmill shows which mistakes they notice.
+- **A verdict on every change.** `PASS`, `REVIEW` or `STOP`, with reasons, for agents and people alike.
+- **Your tests, your language.** It uses the test command you already have, and can plant bugs in 16 languages.
+- **Your agent.** Claude Code by default, Codex, or any command that reads a prompt.
+- **Firm limits.** Every task has a cap on cost, time and attempts. Sensitive paths stay closed, and nothing is ever merged for you.
+- **Self-contained.** No dependencies and no service to sign up for. The checker lives in your repository, so your machine and CI run the same code.
 
-  Bugs your tests let through:
-    src/coupons/apply.mjs:4  changing 100 to 101
-    src/coupons/apply.mjs:3  changing > to <=
-    src/coupons/apply.mjs:2  changing < to <=
-    src/coupons/apply.mjs:3  changing > to >=
-```
+## Quick start
 
-Four of six bugs in the coupon code went unnoticed. So the factory's first job is to fix that:
+You need Git and Node 20.12 or newer. Your project can be in any language.
 
-```
-$ node .factory/mill.mjs task from-proof
-  wrote .factory/tasks/prove-src-coupons-apply-mjs.md
-
-$ node .factory/mill.mjs run
-  ✔ test      pass  0.3s
-  ✔ bugs      11 of 11 caught
-
-  PASS  Every gate is green and nothing here needs a closer look. (1 file)
-
-  prove-src-coupons-apply-mjs: everything passed, after 1 attempt and 1m 35s, $0.03.
-  Branch  factory/prove-src-coupons-apply-mjs
-```
-
-That is a real run with Claude Haiku, judged on all 11 bugs that file has room for, not only the four it was told about. It added one test file and changed nothing else. Its report also lists odd behaviour it found and left alone, such as a negative discount that raises the price. After the merge, `src/coupons/apply.mjs` opened.
-
-provenmill is held to the same rule, and does not get a free pass. All of its tests were green when it first scored its own files one by one, yet none of the 6 bugs planted in `src/report.mjs` were caught: the verdict could have vanished from the terminal unnoticed. That file has tests now and catches 16 of 18. Four of its files are open so far. A person reviews every change to the rest.
-
-## Start
-
-You need git and Node 20.12 or newer. Your project can be in any language. There is nothing else to install and no account to make.
-
-**In a project you already have:**
+**Add it to a project**
 
 ```sh
 npx github:hamzarehmandeveloper/provenmill init
 node .factory/mill.mjs prove
 ```
 
-`init` finds your test, lint and type-check commands and runs each once. Lint and type errors you already have become a ceiling: they do not block anyone, but new ones do. It never overwrites your files, and `init --dry-run` shows the plan first.
+`init` finds your test, lint and type-check commands and never overwrites your files. `prove` uses no AI and costs nothing.
 
-`prove` needs no AI and costs nothing. It starts with the files you change most, and running it again carries on where it stopped. If you go no further, you still know which files are untested in practice.
-
-You can also skip `prove` and go straight to work: `check` measures whatever files a change touches.
-
-**For a new project:**
+**Or start a new one**
 
 ```sh
-npx github:hamzarehmandeveloper/provenmill new my-app                  # Node
-npx github:hamzarehmandeveloper/provenmill new my-app --stack python
+npx github:hamzarehmandeveloper/provenmill new my-app    # add --stack python for Python
 ```
 
-**Then hand over work:**
+**Give an agent its first task**
 
 ```sh
-node .factory/mill.mjs task add "Export orders as CSV"   # describe it in the file this makes
-node .factory/mill.mjs run                               # add --pr to open a pull request
+node .factory/mill.mjs task from-proof    # turn weak spots into test-writing tasks
+node .factory/mill.mjs run                # add --pr to open a pull request
 ```
 
-`run` uses Claude Code by default. For Codex, set `"agent": "codex"`. For anything else, set `agent` to a command that reads a prompt on stdin and edits files.
+## Commands
+
+Run them with `node .factory/mill.mjs <command>`.
+
+| Command | What it does |
+|---|---|
+| `prove [path]` | Plants bugs and shows which ones your tests catch, file by file |
+| `check` | Judges your current change |
+| `task add "<title>"` | Creates a task for you to describe |
+| `task from-proof` | Creates tasks for the files with the weakest tests |
+| `task import <issue>` | Copies a GitHub issue into a task |
+| `run [task]` | Lets an agent do the next task, or the one you name |
+| `status` | Shows which files are open, the queue, and the cost so far |
 
 ## How it works
 
 ```
  task ──► clean copy ──► agent ──► check ──► branch or pull request, with evidence
                            ▲         │
-                           └─ fix ◄──┘   until it passes, stalls, or hits its budget
+                           └─ fix ◄──┘   until it passes, stalls, or reaches a limit
 ```
 
-**Three kinds of file**, worked out by planting bugs in them:
+Planting bugs sorts your files into three kinds:
 
-| | What it means | What an agent may do |
+| File | Meaning | What an agent may do |
 |---|---|---|
-| **open** | At least 80% caught, over 18 planted bugs or as many as the code has room for | Work here; can reach PASS |
-| **guarded** | Not shown yet | Work here; a person reviews |
-| **closed** | You said so: auth, billing, migrations | Nothing, unless the task names the path |
+| **Open** | Your tests catch at least 80% of the bugs planted in it | Work on it, and reach `PASS` |
+| **Guarded** | Not proven yet | Work on it, and a person reviews |
+| **Closed** | You marked it as sensitive, such as billing or login | Nothing, unless a task names it |
 
-**Three verdicts**, from `check`. It judges your own changes the same way it judges an agent's:
+Every change is then checked, including by bugs planted in the change itself:
 
-- **STOP**: a gate failed, a secret was added, or an agent left its files.
-- **REVIEW**: a person should look, and the reasons are listed. For example: a guarded file, a skipped test, a change too big to review, or planted bugs that nobody noticed.
-- **PASS**: the gates are green, every file it touched is open, *and* bugs planted in this very change were caught.
+| Verdict | Meaning |
+|---|---|
+| **`PASS`** | All checks are green, every file it touched is open, and the bugs planted in it were caught |
+| **`REVIEW`** | A person should look, and the reasons are listed |
+| **`STOP`** | Something is broken, or an agent went where it was not allowed |
 
-A file gets 6 bugs first. If that looks good, it gets the rest, because six catches can be luck: tests that miss half of all bugs would still pass a round of six about one time in nine. Over 18 bugs that drops to less than one in 300.
+[How it works](docs/how-it-works.md) explains how a file is scored and what keeps the result honest.
 
-provenmill never merges anything. That stays with you.
+## Continuous integration
 
-### What keeps it honest
+On GitHub, `init` adds a workflow that judges every pull request. It takes its rules from the target branch, so a pull request cannot loosen the check it has to pass. For other systems, see [Other CI systems](docs/configuration.md#other-ci-systems).
 
-- **A score is for one exact version of one file.** Change the file and the score stops counting until it is measured again.
-- **A clean copy is tested before and after planting.** If the environment breaks halfway, every bug would look "caught", so the results are thrown away.
-- **A missing command stops the line.** It never counts as a pass or a catch.
-- **A pull request cannot loosen its own judge.** CI takes the rules and the checker from the target branch.
-- **Hidden checks.** Commands under `## Holdout` in a task run at the end. The agent never sees them.
-- **Hard limits.** Each task has a budget, a time limit and an attempt limit. The same failure twice ends the run.
-- **The line stops when review falls behind.** With three finished branches waiting, `run` refuses to start more.
+## Configuration
 
-## Configure
-
-Everything is in `.factory/factory.json`, and `init` writes it for you. Most projects never need more than this:
+`init` writes `.factory/factory.json` for you. Most projects need little more than this:
 
 ```json
 {
-  "setup": "npm ci",
   "agent": "claude",
   "gates": [
-    { "name": "lint", "run": "npm run lint", "ratchet": 42 },
+    { "name": "lint", "run": "npm run lint" },
     { "name": "test", "run": "npm test" }
   ],
   "closed": ["src/billing/**"],
-  "limits": { "usd": 5, "minutes": 30, "openBranches": 3 }
+  "limits": { "usd": 5, "minutes": 30 }
 }
 ```
 
-A misspelled setting is an error, not something quietly ignored. [Every setting](docs/configuration.md) is one page, including how to turn a repeated review comment into a rule and how to speed up a slow test suite.
+[Configuration](docs/configuration.md) covers every setting, custom rules, and what to do when your tests are slow.
 
-## Know the limits
+## Limitations
 
-- **A caught bug proves the tests are awake, not that the feature is right.** Whether a change does what you wanted is still your call.
-- **Some planted bugs are harmless**, so 100% is not the goal. That is why 80% opens a file. Large numbers standing alone, such as `timeout: 30000`, are not held against a file at all, but a change that edits one is still checked.
-- **A separate folder is not a sandbox.** Agents run as you, with your access. For work you don't trust, run the factory in a container or a virtual machine.
-- **Slow tests make it slow.** Every planted bug is one test run. With Vitest or Jest, `init` sets it up to run only the tests that matter for each file. For anything else, [set that yourself](docs/configuration.md#my-tests-are-slow).
-- **It is new.** See [what has been tested](docs/configuration.md#what-has-been-tested) before relying on it.
+- **It measures your tests, not your intent.** Whether a feature does what you wanted is still your call.
+- **It is as slow as your tests.** Each planted bug costs one test run. With Vitest and Jest, only the related tests run.
+- **Agents are not sandboxed.** They run as you, in a separate folder. For work you don't trust, use a container.
+- **It is young.** See [what has been tested](docs/configuration.md#what-has-been-tested) before you rely on it.
 
-## Design
+## Documentation
 
-The reasoning behind these choices is in [docs/why.md](docs/why.md).
+- [How it works](docs/how-it-works.md): scores, verdicts and safeguards
+- [Configuration](docs/configuration.md): settings, rules, tasks and CI
+- [Design](docs/why.md): the reasoning behind the choices
 
-## Contribute
+## Contributing
 
-Languages, agents and new kinds of planted bugs are each a few lines in one file. See [CONTRIBUTING.md](CONTRIBUTING.md). MIT licensed.
+Contributions are welcome. A new language, agent or kind of planted bug is a few lines in one file. Start with [CONTRIBUTING.md](CONTRIBUTING.md), and please report security problems [in private](SECURITY.md).
+
+## License
+
+[MIT](LICENSE)

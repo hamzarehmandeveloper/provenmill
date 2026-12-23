@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 538" width="760" height="538" role="img" aria-labelledby="t">
+<title id="t">provenmill finds that the coupon code is poorly tested, an agent writes better tests, and the result passes</title>
+<rect x=".5" y=".5" width="759" height="537" rx="10" fill="#0d1117" stroke="#30363d"/>
+<path d="M.5 38.5h759" stroke="#30363d"/>
+<circle cx="22" cy="19.5" r="5.5" fill="#484f58"/><circle cx="41" cy="19.5" r="5.5" fill="#484f58"/><circle cx="60" cy="19.5" r="5.5" fill="#484f58"/>
+<g font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'DejaVu Sans Mono',monospace" font-size="14" xml:space="preserve">
+<text x="22" y="66" xml:space="preserve"><tspan fill="#8b949e">$ </tspan><tspan fill="#e6edf3">node .factory/mill.mjs prove</tspan></text>
+<text x="22" y="108" xml:space="preserve"><tspan fill="#3fb950">  open   </tspan><tspan fill="#e6edf3">  src/cart/total.mjs     12 of 12 caught</tspan></text>
+<text x="22" y="129" xml:space="preserve"><tspan fill="#e3b341">  guarded</tspan><tspan fill="#e6edf3">  src/coupons/apply.mjs  2 of 6 caught</tspan></text>
+<text x="22" y="171" xml:space="preserve"><tspan fill="#e6edf3">  Bugs your tests let through:</tspan></text>
+<text x="22" y="192" xml:space="preserve"><tspan fill="#e6edf3">    src/coupons/apply.mjs:4</tspan><tspan fill="#8b949e">  changing 100 to 101</tspan></text>
+<text x="22" y="213" xml:space="preserve"><tspan fill="#e6edf3">    src/coupons/apply.mjs:3</tspan><tspan fill="#8b949e">  changing &gt; to &lt;=</tspan></text>
+<text x="22" y="234" xml:space="preserve"><tspan fill="#e6edf3">    src/coupons/apply.mjs:2</tspan><tspan fill="#8b949e">  changing &lt; to &lt;=</tspan></text>
+<text x="22" y="255" xml:space="preserve"><tspan fill="#e6edf3">    src/coupons/apply.mjs:3</tspan><tspan fill="#8b949e">  changing &gt; to &gt;=</tspan></text>
+<text x="22" y="297" xml:space="preserve"><tspan fill="#8b949e">$ </tspan><tspan fill="#e6edf3">node .factory/mill.mjs task from-proof</tspan></text>
+<text x="22" y="318" xml:space="preserve"><tspan fill="#e6edf3">  wrote .factory/tasks/prove-src-coupons-apply-mjs.md</tspan></text>
+<text x="22" y="360" xml:space="preserve"><tspan fill="#8b949e">$ </tspan><tspan fill="#e6edf3">node .factory/mill.mjs run</tspan></text>
+<text x="22" y="381" xml:space="preserve"><tspan fill="#3fb950">  ✔</tspan><tspan fill="#e6edf3"> test      pass</tspan><tspan fill="#8b949e">  0.3s</tspan></text>
+<text x="22" y="402" xml:space="preserve"><tspan fill="#3fb950">  ✔</tspan><tspan fill="#e6edf3"> bugs      11 of 11 caught</tspan></text>
+<text x="22" y="444" xml:space="preserve"><tspan fill="#3fb950" font-weight="700">  PASS</tspan><tspan fill="#e6edf3">  Every gate is green and nothing here needs a closer look.</tspan><tspan fill="#8b949e"> (1 file)</tspan></text>
+<text x="22" y="486" xml:space="preserve"><tspan fill="#e6edf3">  prove-src-coupons-apply-mjs: everything passed, after 1 attempt</tspan></text>
+<text x="22" y="507" xml:space="preserve"><tspan fill="#e6edf3">  and 1m 35s, $0.03.</tspan></text>
+</g>
+</svg>
