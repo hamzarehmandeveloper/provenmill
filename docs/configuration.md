@@ -108,7 +108,7 @@ Exit code 1 means STOP. To stop a change from loosening its own rules, check out
 
 ## What has been tested
 
-As of version 0.2.0:
+As of version 0.2:
 
 | | State |
 |---|---|

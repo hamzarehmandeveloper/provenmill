@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdtempSync, realpathSync, rmSync, statSync, utimesSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { onExit } from './exec.mjs'
@@ -41,7 +41,14 @@ export function snapshot(cwd, exclude = []) {
   try {
     const env = { ...AS_PROVENMILL, GIT_INDEX_FILE: join(dir, 'index') }
     const index = resolve(cwd, git(cwd, ['rev-parse', '--git-path', 'index']))
-    if (existsSync(index)) copyFileSync(index, env.GIT_INDEX_FILE)
+    if (existsSync(index)) {
+      copyFileSync(index, env.GIT_INDEX_FILE)
+      // Git rereads a file that may have changed right after the index was written,
+      // and tells by the time of the index. A copy that looks newer would hide an
+      // edit of the same length made in the same second.
+      const written = Math.floor(statSync(index).mtimeMs / 1000)
+      utimesSync(env.GIT_INDEX_FILE, written, written)
+    }
     git(cwd, ['add', '-A', '--', '.', ...exclude.map((path) => `:(exclude)${path}`)], { env })
     const tree = git(cwd, ['write-tree'], { env })
     const head = commitOf(cwd, 'HEAD')
